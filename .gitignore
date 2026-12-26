@@ -8,3 +8,4 @@ media/
 *.webm
 *.mkv
 *.tmp
+exports/

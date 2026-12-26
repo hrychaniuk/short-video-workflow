@@ -96,3 +96,43 @@ class Workflow(unittest.TestCase):
             self.assertIn("Тільки перевірка", stream.getvalue())
             self.assertIn("STEP 4. IMAGES", stream.getvalue())
             self.assertNotIn("STEP 1. REALITY", stream.getvalue())
+
+    def setup_export(self):
+        # Header fixture only. The packer is not a visual quality check.
+        path = "media/s01-start-v02.png"
+        (self.folder / path).write_bytes(b"\x89PNG\r\n\x1a\n")
+        self.state["approved"]["s01-start"] = path
+        self.shot["video_prompt"] = "prompts/s01-video-v01.txt"
+        (self.folder / self.shot["video_prompt"]).write_text("Camera locked.")
+
+    def test_export_files_and_versioning(self):
+        self.setup_export()
+        (self.folder / "media/rejected.png").write_bytes(b"rejected")
+        one = short.pack(self.folder, [self.shot], self.state)
+        two = short.pack(self.folder, [self.shot], self.state)
+        self.assertNotEqual(one, two)
+        with short.ZipFile(one) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(set(archive.namelist()), {"START.md", "s01-start.png", "s01-motion.txt"})
+            self.assertIn("5 с після монтажу", archive.read("START.md").decode())
+            self.assertEqual(archive.read("s01-motion.txt"), b"Camera locked.")
+
+    def test_no_false_handoff(self):
+        self.setup_export()
+        for ref in ("media/missing.png", "media/../idea.md", "/etc/hosts", "media/bad.png"):
+            (self.folder / "media/bad.png").write_text("image description")
+            self.state["approved"]["s01-start"] = ref
+            with self.subTest(ref), self.assertRaises(ValueError):
+                short.pack(self.folder, [self.shot], self.state)
+        self.assertFalse((self.folder / "exports").exists())
+
+    def test_export_gates(self):
+        self.setup_export()
+        for field, value in [("check_due", True), ("needs_review", ["s01"]), ("approved", {})]:
+            with self.subTest(field), self.assertRaises(ValueError):
+                short.pack(self.folder, [self.shot], {**self.state, field: value})
+        with self.assertRaises(ValueError):
+            short.pack(self.folder, [dict(self.shot, end_image=True)], self.state)
+        self.shot.pop("video_prompt")
+        with self.assertRaises(ValueError):
+            short.pack(self.folder, [self.shot], self.state)

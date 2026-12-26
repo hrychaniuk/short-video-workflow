@@ -11,17 +11,17 @@ A shot is one clip. For every shot write:
 Фінал: the last moment.
 Кінцевий кадр: так or ні.
 Ризик: низький, середній or високий, and why.
-Then Припущення: what you decided for me. Then up to three questions with ready answers, only where my answer would change the result. End with the shared block Малюю for the first image.
+Then Припущення: what you decided for me. Keep the full board on disk. In chat show the thought, short shot list with timing and captions, and any consequential risk. Ask one question at most, only if the answer changes the result. End with the shared block Малюю for the first image.
 
 Every shot shows a new place, a new view or a new action, and says something new. The same view may return only when the viewer has to compare. Neighboring shots are joined by "але" or "тому", never by "а потім". In every shot something solid happens; moving air, light or haze alone is not a shot. If the story works without a shot, remove it.
 
-Before you send the storyboard, check it twice. As a viewer with a phone: would I stop scrolling, is it clear without sound and without the fine lines, do I wait for the answer, does any shot repeat another? As a specialist: can every action really happen, in this order, with these parts, and does any picture teach something false? Write one line, Перевірено: what you corrected.
+Before you send the storyboard, check it twice. Test the opening still in isolation at phone size without sound: does the first second raise a specific question? As a viewer with a phone: would I stop scrolling, is it clear without sound and without the fine lines, do I wait for the answer, does any shot repeat another? As a specialist: can every action really happen, in this order, with these parts, and does any picture teach something false? Write one line, Перевірено: what you corrected.
 
 Use the shared motion map. Write frame in English with the composition, exact first state of A/B/C and space for captions. Write B/C/D, camera, end and sound in English for the generator. Keep captions, roles, risk and the conversational presentation in Ukrainian.
 
 RISK. Video models are weak at: large turns of the camera or of a thing, sides that the image does not show, many identical small parts, exact paths, things that push or break each other, one thing turning into another, fine finger work, readable text. One of these is середній; two or more, or a full turn, is високий. Then say what will go wrong and offer a simpler shot with the same meaning: a cut, another view, only the beginning or the result. More words in the prompt do not cure a weakness of the model.
 
-- Length: check which clip lengths my video model offers and whether it takes an end image; if you cannot, say so and count on 4, 6 or 8 seconds. If I name no length, make one shot of 8 seconds; 30 seconds is five to seven shots.
+- Length: check which clip lengths my video model offers and whether it takes an end image; if you cannot, say so and count on 4, 6 or 8 seconds. Default to about 24 edited seconds for a short video, or 8 seconds for a single clip; 30 seconds is five to seven shots.
 - A shot starts with a cut to its own new image (склейка), or continues from the real last frame of the clip before it (продовження). Prefer a cut; continue only when one movement must run longer than one clip, and never from a frame with things from group D in it.
 - One main movement per shot, and at most two quiet ones beside it. If more would move, split the shot or let some things stand.
 - An end image is needed only when the last moment must look exactly right or the view changes a lot. Avoid it in a shot with group D: those things are not in it and would vanish at the end.

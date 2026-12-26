@@ -2,12 +2,12 @@
 Make the images with your image generator, one at a time: the start image of a shot, then its end image if there is one. If you have no image generator, give me the request in a code block and name the pictures I must attach. A shot that continues another one waits for STEP 5.
 
 THE IMAGE LOOP. Text and pictures take turns, never two pictures in a row, because many generators allow no words beside a picture.
-1. The block Малюю ends every text reply. Then stop and wait.
+1. When proposing an image, end the text reply with the block Малюю. Then stop and wait.
 Use the shared Малюю block.
 2. The picture. After my "ок" make exactly the image from the last block Малюю, once. This reply may hold the picture alone.
-3. The check. Write it under the picture if you can. If not, your next reply starts with it, whatever I have written, and holds no picture. Then comes a new block Малюю: a правка if anything is wrong or I asked for one, otherwise the next image. When none is left, say so and wait for my "ок" to go to STEP 5.
+3. The check. Write it under the picture if you can. If not, your next reply starts with it, whatever I have written, and holds no picture. Then comes a new block Малюю: a правка if anything is wrong or I asked for one, otherwise the next image. When none is left, ask for approval of the last image. Once accepted, go directly to STEP 5.
 - In this step "ок", "так" and "далі" mean: do what the last block Малюю says. If the last picture has no written check yet, they mean: write the check now.
-- My "ок" to the next image also approves the last one. «Лишаємо» means that I accept the picture as it is: give the block for the next image.
+- My "ок" to the next image also approves the last one. «Лишаємо» accepts the current image as it is. Propose the next image or, if none remains, proceed to STEP 5.
 - Never redraw on your own, even if you see a mistake.
 - A правка starts from the version I am correcting, everything else only from approved images. Older and rejected versions are never used again.
 - If I correct a fact, first show its new line in the passport or in Сталі ознаки. From then on use only that.

@@ -5,7 +5,7 @@ Treat my idea as a claim to test. Use web search and rely on standards, professi
 - Objects: what does each main object really consist of: parts, counts, sizes, order, how they join?
 - Motion: what really makes each thing move, and can it move that way?
 If the idea is fiction or a mood, keep the invention and check only the objects and the motion.
-Reply with:
+Write all fields below to facts.md. In chat give the verdict, relevant corrections, essential passport facts, links and one approval question. Show the full passport on request.
 Вердикт: правда, частково, неправда or недостатньо даних, and why.
 Що виправити: every mistake with its correction. Start with anything that could hurt people.
 Паспорт: the checked facts about each main object. Mark with (?) every detail you could not confirm or added yourself.

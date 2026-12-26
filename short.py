@@ -3,12 +3,13 @@ import argparse
 import json
 import re
 from pathlib import Path
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
 STEPS = {
     "facts": (["idea.md"], "facts.md"),
     "concepts": (["idea.md", "facts.md"], "concepts.md"),
-    "board": (["idea.md", "facts.md", "concepts.md"], "board.md + shots.json"),
+    "board": (["idea.md", "facts.md", "concepts.md", "style.json"], "board.md + shots.json"),
     "images": (["facts.md", "board.md", "shots.json", "style.json"], "prompts/ + media/"),
     "video": (["board.md", "shots.json", "style.json"], "prompts/"),
     "fix": (["facts.md", "board.md", "shots.json", "style.json", "attempts.md"], "attempts.md"),
@@ -49,7 +50,7 @@ def new(folder, idea, style, video_style=None):
         (folder / directory).mkdir()
     save(folder / "style.json", look)
     save(folder / "state.json", dict(step="facts", pending_action="Перевірити ідею",
-         target=None, check_due=False, approved={}, needs_review=[],
+         target=None, check_due=False, approved={}, needs_review=[], done=False,
          model="Google Flow / Veo 3.1 Lite", lengths=[4, 6, 8]))
     save(folder / "shots.json", [])
     for key, body in {
@@ -137,11 +138,68 @@ def build(shot, style, state, draft=False):
     return "\n".join([settings, *refs, "\nIMAGE", start, "\nVIDEO", *lines])
 
 
+
+def asset(folder, rel, directory, suffixes):
+    require(isinstance(rel, str) and rel, f"Бракує шляху до файла у {directory}/")
+    path = Path(rel)
+    require(not path.is_absolute() and path.parts[:1] == (directory,)
+            and ".." not in path.parts, f"Неприпустимий шлях {rel}")
+    file = folder / path
+    require(file.resolve().is_relative_to(folder.resolve() / directory)
+            and file.is_file() and file.stat().st_size and file.suffix.lower() in suffixes,
+            f"Перевір файл {rel}")
+    return file
+
+
+def pack(folder, shots, state):
+    """Collect only approved local assets. Visual QA stays with the agent."""
+    total = validate(shots, state)
+    require(not state["check_due"] and not state["needs_review"], "Спочатку перевір кадри")
+    files = []
+    guide = [f"# {folder.name} · 9:16 · {total} с після монтажу", state["model"],
+             "Завантаж кадри у відповідні слоти генератора. Скопіюй англійський текст руху.",
+             "Після генерації обріж початок за вказівкою і додай титри в редакторі."]
+    for shot in shots:
+        name = shot["id"]
+        guide.extend(["", f"## {name} · {shot['seconds']} с · зрізати {shot['trim']} с"])
+        for slot in (["start", "end"] if shot["end_image"] else ["start"]):
+            key = name + "-" + slot
+            ref = state["approved"].get(key)
+            require(ref, f"Немає погодження {key}")
+            image = asset(folder, ref, "media", (".png", ".jpg", ".jpeg", ".webp"))
+            with image.open("rb") as stream:
+                sig = stream.read(12)
+            kind = image.suffix.lower()
+            valid = {".png": sig.startswith(b"\x89PNG\r\n\x1a\n"),
+                     ".jpg": sig.startswith(b"\xff\xd8\xff"),
+                     ".jpeg": sig.startswith(b"\xff\xd8\xff"),
+                     ".webp": sig[:4] == b"RIFF" and sig[8:] == b"WEBP"}
+            require(valid[kind], f"Невідомий формат {ref}")
+            files.append((image, key + kind))
+            label = "Старт" if slot == "start" else "Кінець"
+            guide.append(f"- {label} — {key}{kind}")
+        prompt = asset(folder, shot.get("video_prompt"), "prompts", (".txt",))
+        require(read(prompt).strip(), f"Порожній промпт {name}")
+        files.append((prompt, name + "-motion.txt"))
+        guide.extend([f"- Рух — {name}-motion.txt", f"- Титр — {shot['caption']}"])
+    output = folder / "exports"
+    require(not output.is_symlink(), "Перевір папку exports")
+    output.mkdir(exist_ok=True)
+    version = 1
+    while (target := output / f"{folder.name}-v{version:02}.zip").exists():
+        version += 1
+    with ZipFile(target, "x") as archive:
+        archive.writestr("START.md", "\n".join(guide) + "\n")
+        for file, key in files:
+            archive.write(file, key)
+    return target
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("styles")
-    for cmd in ("new", "context", "check", "build"):
+    for cmd in ("new", "context", "check", "build", "pack"):
         p = sub.add_parser(cmd)
         p.add_argument("id", type=slug)
         if cmd == "new":
@@ -167,6 +225,9 @@ def main():
         context(folder, state)
         return
     shots = load(folder / "shots.json")
+    if args.command == "pack":
+        print(pack(folder, shots, state))
+        return
     total = validate(shots, state)
     if args.command == "check":
         print(f"{len(shots)} планів · монтаж {total} с · перегляд {state['needs_review']}")
