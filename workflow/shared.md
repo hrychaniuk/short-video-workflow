@@ -1,12 +1,18 @@
-# Малюю
-Малюю: the name of the image, by shot: 1-старт, 1-кінець, 2-старт. A corrected image gets a number: 1-старт-2.
-Як: новий кадр or правка.
-Основа: the name of the picture you attach and what it is for, or «немає».
-Зміна: what changes and what stays; for a новий кадр, what is in it, in one line.
+# Drawing block
 
-# Commands
-АВТО: once the concept is chosen, go on without questions and approvals and give in one reply the storyboard, the requests for all images and the draft video prompts. Instead of a shot with a high risk take the simpler one. Stop before the first image, or at once if the idea turns out to be false. After the images are ready, compare the drafts with them.
-ПЕРЕВІР: write THE CHECK for the last image, or for one that I attach, in text only, and give the block Малюю.
-СТАН: put the thought, the passport, Сталі ознаки, the storyboard with captions and motion maps, the name and status of every image, our decisions, the fixes we have tried and the last block Малюю in one code block, so that I can go on in a new chat, and remind me which approved images to attach there. Offer it yourself when the chat gets long, or when two edits in a row have not removed the same mistake.
+Localize this short proposal into Ukrainian for the creator.
 
-Звичайна мова має той самий ефект. «Покажи, де ми зупинились» → СТАН. «Перевір цю картинку» → ПЕРЕВІР. «Підготуй усе до малювання за один раз» → АВТО. Автор може давати власні вказівки замість команд. Коли АВТО завершує планування, запитай про перше зображення. На останньому погодженому кадрі відразу підготуй комплект.
+- Drawing: shot and frame, e.g. 1-start, 1-end, 2-start. Number revisions, e.g. 1-start-2.
+- Method: new frame or edit.
+- Base: attached image name and purpose, or “none”.
+- Change: what changes and what stays. For a new frame, describe its contents in one line.
+
+# Optional commands
+
+Recognize these intents in ordinary conversation, including their Ukrainian names and previous v21 shortcuts. Never require a command.
+
+- AUTO (“prepare everything up to drawing in one go”): after concept selection, prepare the storyboard, all image requests and draft video prompts in one reply. Substitute simple alternatives for high-risk shots. Stop immediately if the premise is false. Otherwise stop before generating images and ask about the first one. Reconcile drafts with the actual images once available.
+- CHECK (“check this picture”): inspect the last image or the attached one using THE CHECK. Respond in text only, then give the Drawing block if there is another image to propose.
+- STATE (“where did we leave off?”): collect the main idea, fact sheet, continuity details, storyboard with captions and motion maps, image versions and statuses, decisions, attempted fixes and the last Drawing block in one portable code block. List approved images needed in the next chat. Offer this when the conversation grows long or two edits fail to fix the same problem.
+
+After the last image is accepted, proceed directly to handoff.

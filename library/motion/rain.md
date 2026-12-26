@@ -1,10 +1,10 @@
-# Дощ за вікном · draft · rain, exterior, D, locked
+# Rain outside a window · draft · rain, exterior, D, locked
 
-Мета — вода залишається ззовні. Приклад не тестувався у Flow.
+Goal: keep all rain outdoors. Untested in Flow.
 
-- Вхід — [план](../../docs/shot.json). Стартовий кадр поки відсутній. Потрібні суха чашка, підвіконня, скло й вид на подвір’я. Дощ на старті не малювати.
-- Режим — Veo 3.1 Lite, перший кадр, 9:16, 6 с, без кінцевого кадру. Якщо дощ потрібен відразу, зрізати 1 с.
-- Фрагмент руху для повторного використання
+- Input: [shot](../../docs/shot.json). No start frame yet. Show a dry cup, sill, window and courtyard. Omit rain from the still.
+- Settings: Veo 3.1 Lite, first frame, 9:16, 6 seconds, no end frame. Trim the first second if rain must appear immediately.
+- Reusable motion excerpt
 
 > CAMERA: Locked.
 >
@@ -14,4 +14,4 @@
 >
 > SOUND: Soft rain on the roof, ambient only.
 
-Оцінка — перевірити першу, середню та останню секунду. Краплі весь час нові, у кімнаті сухо, геометрія чашки стала. Записати дату, модель, стиль, посилання на старт, точний повний промпт, кліп, кількість вдалих і загальних спроб. До випробування залишити draft.
+Inspect the first, middle and last seconds. Check for fresh drops throughout, a dry interior and consistent cup geometry. Record date, model, style, start frame link, exact full prompt, clip, successful takes and total attempts. Keep draft status until tested.

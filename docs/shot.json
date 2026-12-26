@@ -1,6 +1,6 @@
 {
   "id": "s01",
-  "role": "гачок",
+  "role": "hook",
   "uses": ["cup-01"],
   "seconds": 6,
   "trim": 1,
@@ -10,7 +10,7 @@
   "frame": "Medium side view. A single dry blue cup on an indoor sill, centered left. Closed window behind it, softly lit courtyard outside. Quiet space below.",
   "camera": "Locked.",
   "map": {
-    "A": "Чашка, підвіконня, зачинене вікно, подвір’я.",
+    "A": "Cup, sill, closed window and courtyard.",
     "B": "",
     "C": "",
     "D": "Fresh fine rain falls vertically under gravity across the courtyard beyond the glass, entering at the top and leaving at the bottom, continuously through the last frame."
@@ -18,5 +18,5 @@
   "end": "Rain continues outside. The cup remains dry.",
   "end_image": false,
   "sound": "Soft rain on the roof",
-  "risk": "низький, одна дія за вікном"
+  "risk": "low, one action outside the window"
 }

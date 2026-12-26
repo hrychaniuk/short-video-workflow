@@ -1,3 +1,3 @@
-# cup-01 · приклад предмета
+# cup-01 · sample prop
 
-Синя циліндрична керамічна чашка, біла зсередини. Одна С-подібна ручка з двома кріпленнями. На старті ручка праворуч у кадрі. Орієнтація в кадрі залежить від ракурсу. Дозволено змінювати вміст. Сколів, малюнків і написів немає. Погоджений референс ще не додано.
+A blue cylindrical ceramic cup with a white interior. One C-shaped handle with two attachment points. The handle starts on screen right. Its screen position depends on the camera angle. Contents may vary. No chips, decoration or writing. No approved reference yet.

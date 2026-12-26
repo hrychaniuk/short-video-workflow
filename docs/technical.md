@@ -1,75 +1,72 @@
-# Технічна довідка
+# Technical reference
 
-Робочі правила в AGENTS.md. Нова сесія має відкриватися в корені репозиторію. Вбудовані інструкції можуть потребувати перезапуску після оновлення. Короткий діалог описано в README.
+Python 3.10+ with the standard library. Run commands at the repository root. The chat follows AGENTS.md. Start a fresh session after changing project instructions if your agent caches them.
 
-## CLI
-
-Python 3.10+, стандартна бібліотека. Виконуй з кореня. Якщо ролик створив агент, повторно команду new не запускай.
+## Commands
 
 ```sh
 python3 short.py styles
-python3 short.py new rain-window "Чому пітніє вікно зсередини? 24 с" --style ink
+python3 short.py new rain-window "Why does a window fog up indoors? 24 seconds" --style ink
 python3 short.py context rain-window
 ```
 
-Коли агент заповнить shots.json, стануть доступні такі команди.
+Skip new if the agent has already created the episode. After the storyboard is populated, run the following as needed.
 
 ```sh
 python3 short.py check rain-window
 python3 short.py build rain-window s01 --draft
 python3 short.py build rain-window s01
+python3 short.py pack rain-window
 ```
 
-Для швидкої проби без агента створи новий тестовий ролик та встав [приклад плану](shot.json) у порожній масив shots.json між квадратними дужками. Це приклад формату для тесту, без перевіреного сценарію.
+For a dry run, put the [example shot](shot.json) inside the empty JSON array in shots.json. The example tests formatting and has no verified story or approved image.
 
-- check перевіряє тривалість, зрізи, ідентифікатори, титри, наявність груп A–D та обмеження продовження. Він не розпізнає об’єкти на зображеннях.
-- build друкує стартовий запит і відеопромпт у термінал. За замовчуванням потрібні записи в approved, завершена перевірка й відсутність позначки needs_review для плану. Наявність самих файлів за посиланнями й видиму відповідність перевіряє агент. Кінцевий кадр готується як окрема правка стартового.
-- --draft дозволяє попередній перегляд до погодження. Згенерований текст позначено як чернетку. Нічого не перезаписується.
+- **context** prints shared instructions, the active stage and its inputs. The creator's original language is preserved in the brief.
+- **check** validates timing, trims, shot IDs, caption length, motion groups and continuation constraints. It does not inspect pixels.
+- **build** prints a suggested start image request and motion prompt. It requires approval records, a completed inspection and no outstanding review for the shot. The agent verifies visible details. End frames are separate edits of approved start frames.
+- **--draft** previews prompts before approval and labels them as drafts. It writes no files.
+- **pack** creates a versioned ZIP in exports/. Each shot needs a video_prompt path such as prompts/s01-video-v01.txt. All approved images must be local files under media/. The packer checks approval state, the presence of prompts and the file signatures of PNG, JPEG and WebP images. The agent must open each file to review its contents and geometry.
 
-## Пакування
+## Styles
 
-Виконай `python3 short.py pack rain-window` після перевірки всіх кадрів. У кожному плані video_prompt містить шлях до остаточного тексту руху, наприклад prompts/s01-video-v01.txt. Потрібні локальні файли у media/ і записи approved. Збірка перевіряє підписи форматів PNG, JPEG, WebP, наявність промптів і статуси. Вона не декодує зображення і не оцінює геометрію. Агент має відкрити кожен файл перед передачею. Архіви exports/ зберігаються локально.
+The ink profile preserves the original v21 technique. The gouache profile is an alternative for testing. Copy [styles/ink.json](../styles/ink.json) to styles/NAME.json. Change id, image, day, night and video. Optionally set anchor to a versioned reference path relative to the repository root. The agent attaches actual images.
 
-## Як вибрати стиль
+By default, both prompts use the same profile. Override the video introduction with `--video-style NAME` as needed. Mixing techniques can cause visual drift. Choose motion recipes independently.
 
-`--style ink` відповідає v21. `--style gouache` дає інший тестовий варіант. Щоб додати стиль, скопіюй [styles/ink.json](../styles/ink.json) у styles/NAME.json і зміни id, image, day, night та video. За наявності власного еталона зазнач шлях від кореня проєкту в anchor. Вкладення передає агент. Файл стилю не містить готових ілюстрацій.
+Each new episode snapshots its settings in style.json. Library updates affect subsequent episodes only. To change an existing episode, agree on new settings and flag dependent shots for review.
 
-За замовчуванням обидва запити беруть один стиль. За потреби окремо передай `--video-style NAME` для відеовступу. Змішування різних технік може змінити вигляд першого кадру під час руху. Рецепт руху обирай незалежно від техніки ілюстрації.
-
-При створенні ролика його style.json отримує копію налаштувань. Редагування бібліотеки вплине на наступні ролики. Для свідомої зміни поточного випуску погодь нову версію style.json і поміть залежні плани для перевірки. Зберігай еталони під версійними іменами.
-
-## Де шукати файли
+## Files
 
 ```text
-AGENTS.md                       правила роботи та погоджень
-CLAUDE.md                       підключає ті самі правила
-.claude/skills/short/           одна команда для Claude Code
-workflow/                       шість етапів, спільні команди і карта руху
-styles/                         стилі зображення, світло, вступ відео
-library/
-  characters/                   сталі ознаки героя та ракурси
-  objects/                      будова й кількість частин
-  motion/                       перевірки й рецепти руху зі статусом
-docs/                           оригінал, дослідження, зразок плану
-episodes/ID/                    створюється командою new
-  idea.md, facts.md             задум і перевірений паспорт
-  concepts.md, board.md         вибір історії та сталі ознаки
-  shots.json                    масив планів із титрами та рухом
-  state.json, style.json        точка продовження й стиль ролика
-  notes.md, attempts.md         рішення, блок Малюю, журнал спроб
-  prompts/                      точні запити й список вкладень
-  media/                        локальні оригінали поза Git
+AGENTS.md                       Conversation and approval rules
+CLAUDE.md                       Imports the same rules
+.claude/skills/short/           Optional Claude Code command
+workflow/                       Six stages, shared commands and motion map
+styles/                         Still image treatment, light and video introduction
+library/characters/             Character traits and reference views
+library/objects/                Prop structure and part counts
+library/motion/                 Motion recipes and validation status
+docs/                           Original prompt, research, example and reference
+episodes/ID/                    Created on demand
+  idea.md, facts.md             Original brief and fact sheet
+  concepts.md, board.md         Story selection and continuity
+  shots.json                    Shot data, captions and motion
+  state.json, style.json        Resume state and style snapshot
+  notes.md, attempts.md         Decisions, drawing proposal and attempts
+  prompts/                      Versioned requests and reference lists
+  media/                        Local source assets, excluded from Git
+  exports/                      Local bundles, excluded from Git
 ```
 
-У state.json step набуває значень facts, concepts, board, images, video, fix. У pending_action агент записує, чого очікує, у target — назву кадру, у check_due — чи потрібна перевірка. Приклад approved — `{"s01-start":"media/s01-start-v02.png"}`. Приклад needs_review — `["s02","s04"]`. У model і lengths звір актуальні параметри Flow перед розкадровкою. Початкові значення розраховані на режим Frames у Veo 3.1 Lite.
+In state.json, step is one of facts, concepts, board, images, video or fix. pending_action records the expected response. target identifies a frame. check_due signals an outstanding inspection. done marks delivery. Example approved map: `{"s01-start":"media/s01-start-v02.png"}`. Example needs_review list: `["s02","s04"]`. Verify model and lengths before storyboarding. Defaults target Veo 3.1 Lite in Frames mode.
 
-Імена запитів — prompts/s01-start-v02.md і prompts/s01-video-v03.md. Погоджені невеликі копії за бажанням зберігай у previews/. Для media/ налаштуй окрему резервну копію. Git не переносить цю папку між комп’ютерами. Порожні каталоги після клонування створи при першому записі.
+Use prompts/s01-start-v02.md for still requests and prompts/s01-video-v03.txt for final motion prompts. Keep optional small previews in previews/. Back up media/ independently. Recreate empty directories on first write after cloning.
 
-## Зміни й перевірка
+## Maintenance
 
 ```sh
 python3 -m unittest -v
 git grep -in rain
 ```
 
-[Журнал перевірок](../CHANGELOG.md) фіксує гіпотезу, умови й результат. Оригінал v21 лишається архівом. Правила редагуй у workflow/, а стиль у styles/. Для перевірки якості використовуй три сцени з [плану дослідження](research-v21.md).
+Record the hypothesis, conditions and outcome in the [change log](../CHANGELOG.md). Preserve the archived v21 source. Edit active instructions under workflow/ and styles under styles/. Use the three comparison scenes in the [research plan](research-v21.md).

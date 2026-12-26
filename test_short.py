@@ -21,13 +21,13 @@ class Workflow(unittest.TestCase):
         switch.start()
         self.addCleanup(switch.stop)
         self.folder = root / "episodes/test"
-        short.new(self.folder, "Тест", "ink")
+        short.new(self.folder, "Test", "ink")
         self.state = short.load(self.folder / "state.json")
         self.style = short.load(self.folder / "style.json")
 
     def test_no_overwrite(self):
         with self.assertRaises(FileExistsError):
-            short.new(self.folder, "Інша тема", "gouache")
+            short.new(self.folder, "Another idea", "gouache")
 
     def test_invalid_slug(self):
         with self.assertRaises(ValueError):
@@ -39,12 +39,12 @@ class Workflow(unittest.TestCase):
 
     def test_two_looks(self):
         path = self.folder.parent / "other"
-        short.new(path, "Тест", "gouache")
+        short.new(path, "Test", "gouache")
         result = short.build(self.shot, short.load(path / "style.json"), self.state, True)
         self.assertNotIn("cream paper", result)
         self.assertIn("gouache", result)
         path = self.folder.parent / "mix"
-        short.new(path, "Тест", "ink", "gouache")
+        short.new(path, "Test", "ink", "gouache")
         mix = short.load(path / "style.json")
         self.assertEqual(self.style["image"], mix["image"])
         self.assertIn("gouache", mix["video"])
@@ -76,7 +76,7 @@ class Workflow(unittest.TestCase):
 
     def test_bad_shots(self):
         for prop, value in (("seconds", 5), ("trim", 6), ("map", {}), ("start", "continue"),
-                            ("caption", "раз " * 9)):
+                            ("caption", "word " * 9)):
             with self.subTest(prop), self.assertRaises(ValueError):
                 short.validate([{**self.shot, prop: value}], self.state)
         with self.assertRaises(ValueError):
@@ -93,7 +93,7 @@ class Workflow(unittest.TestCase):
                 self.assertIn("# STEP", stream.getvalue())
         with contextlib.redirect_stdout(io.StringIO()) as stream:
             short.context(self.folder, dict(self.state, check_due=True))
-            self.assertIn("Тільки перевірка", stream.getvalue())
+            self.assertIn("Inspect the image only", stream.getvalue())
             self.assertIn("STEP 4. IMAGES", stream.getvalue())
             self.assertNotIn("STEP 1. REALITY", stream.getvalue())
 
@@ -114,7 +114,7 @@ class Workflow(unittest.TestCase):
         with short.ZipFile(one) as archive:
             self.assertIsNone(archive.testzip())
             self.assertEqual(set(archive.namelist()), {"START.md", "s01-start.png", "s01-motion.txt"})
-            self.assertIn("5 с після монтажу", archive.read("START.md").decode())
+            self.assertIn("5 s after editing", archive.read("START.md").decode())
             self.assertEqual(archive.read("s01-motion.txt"), b"Camera locked.")
 
     def test_no_false_handoff(self):
@@ -136,3 +136,23 @@ class Workflow(unittest.TestCase):
         self.shot.pop("video_prompt")
         with self.assertRaises(ValueError):
             short.pack(self.folder, [self.shot], self.state)
+
+    def test_production_language(self):
+        root = Path(__file__).resolve().parent
+        for name in ("AGENTS.md", "CLAUDE.md", "short.py"):
+            self.assertNotRegex(short.read(root / name), r"[\u0400-\u04ff]")
+        for directory in ("workflow", "styles", "library", ".claude/skills"):
+            for path in (root / directory).rglob("*"):
+                if path.suffix in (".md", ".json"):
+                    with self.subTest(path=path):
+                        self.assertNotRegex(short.read(path), r"[\u0400-\u04ff]")
+        brief = self.shot["caption"]
+        self.assertRegex(brief, r"[\u0400-\u04ff]")
+        other = self.folder.parent / "localized"
+        short.new(other, brief, "ink")
+        self.assertEqual(short.read(other / "idea.md").strip(), brief)
+        text = short.build(self.shot, self.style, self.state, draft=True)
+        self.assertNotRegex(text, r"[\u0400-\u04ff]")
+        self.setup_export()
+        with short.ZipFile(short.pack(self.folder, [self.shot], self.state)) as archive:
+            self.assertIn("Caption — " + brief, archive.read("START.md").decode())

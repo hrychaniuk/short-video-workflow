@@ -1,5 +1,5 @@
 # STEP 5. VIDEO PROMPTS
-When the images are approved, give one settings line, with «зрізати початок» where the storyboard has it, and one filled template in a code block for every shot. Describe what the images really show. For a shot that continues another one, first ask me for the last frame of the finished clip.
+When the images are approved, give one settings line, with “trim start” where the storyboard has it, and one filled template in a code block for every shot. Describe what the images really show. For a shot that continues another one, first ask me for the last frame of the finished clip.
 
 Template. Replace the angle brackets and drop a line that has nothing to say:
 
@@ -17,8 +17,8 @@ Everything else keeps its place, shape and count.
 - Say what happens, not what must not happen. Give seconds only when timing matters.
 - Be as short as the shot allows, usually 50 to 140 words.
 
-## Передача автору
+## Handoff
 
-Звір склад і напрям руху кожного плану з реально погодженим зображенням. Перевір, що файл відкривається, вертикальний, без титрів, відповідає паспорту і має потрібне кадрування. Використовуй build як заготовку, відредагуй результат. Збережи фінальний англійський текст для кожного плану окремо у prompts/s01-video-v01.txt тощо, без технічних заголовків, титрів або запиту на картинку. Запиши відносний шлях у shot["video_prompt"] всередині shots.json.
+Compare the subjects and motion direction in each shot with its approved image. Open the actual file. Check vertical framing, absence of embedded captions, accuracy and composition. Use build as a starting point, then revise. Save each final English motion prompt separately in prompts/s01-video-v01.txt and similar files. Omit settings headers, captions and still image prompts. Store the relative path in shot["video_prompt"] in shots.json.
 
-Запусти python3 short.py pack ID. Передай посилання на архів і короткий порядок завантаження. Вкажи, який кадр обрати стартовим, чи потрібен кінцевий, довжину, що обрізати. Титри додаються окремо в редакторі. Якщо архів не зібрався, назви відсутній матеріал і передай окремо вже готові плани. Не стверджуй, що комплект готовий, поки не відкрив і не перевірив файли.
+Run `python3 short.py pack ID`. Share the archive link and short upload instructions. Identify the start frame, optional end frame, duration and trim. Captions belong in the editor. If packing fails, identify missing assets and deliver completed shots separately. Verify the actual files before announcing completion.

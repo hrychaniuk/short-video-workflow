@@ -22,7 +22,7 @@ def require(ok, message):
 
 
 def slug(value):
-    require(re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", value), "ID: a-z, 0-9, _ або -")
+    require(re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", value), "ID: a-z, 0-9, _ or -")
     return value
 
 
@@ -39,27 +39,27 @@ def save(path, obj):
 
 
 def new(folder, idea, style, video_style=None):
-    require(idea.strip(), "Потрібна ідея")
+    require(idea.strip(), "An idea is required")
     look = load(ROOT / "styles" / (slug(style) + ".json"))
     motion = load(ROOT / "styles" / (slug(video_style or style) + ".json"))
     look.update(video=motion["video"], video_style=motion["id"])
     for key in ("image", "day", "night", "video"):
-        require(look[key].strip(), f"Порожнє поле стилю {key}")
+        require(look[key].strip(), f"Empty style field {key}")
     folder.mkdir(parents=True, exist_ok=False)
     for directory in ("media", "prompts"):
         (folder / directory).mkdir()
     save(folder / "style.json", look)
-    save(folder / "state.json", dict(step="facts", pending_action="Перевірити ідею",
+    save(folder / "state.json", dict(step="facts", pending_action="Check the premise",
          target=None, check_due=False, approved={}, needs_review=[], done=False,
          model="Google Flow / Veo 3.1 Lite", lengths=[4, 6, 8]))
     save(folder / "shots.json", [])
     for key, body in {
         "idea": idea,
-        "facts": "# Вердикт\n\n## Що виправити\n\n## Паспорт\n\n## Найцікавіше\n\n## Джерела",
-        "concepts": "# Варіанти\n\n## Обрана історія",
-        "board": "# Думка\n\n## Сталі ознаки\n\n## Припущення\n\n## Перевірено",
-        "notes": "# Рішення і версії кадрів\n\n## Останній блок Малюю",
-        "attempts": "# Спроби\n\n|План|Модель і режим|Кадр|Промпт|Кліп|Ціна|Проблема|Зміна|Результат|\n|---|---|---|---|---|---|---|---|---|"
+        "facts": "# Verdict\n\n## Corrections\n\n## Fact sheet\n\n## Surprising fact\n\n## Sources",
+        "concepts": "# Concepts\n\n## Selected story",
+        "board": "# Main idea\n\n## Continuity details\n\n## Assumptions\n\n## Reviewed",
+        "notes": "# Decisions and frame versions\n\n## Latest Drawing block",
+        "attempts": "# Attempts\n\n|Shot|Model and mode|Frame|Prompt|Clip|Cost|Issue|Change|Result|\n|---|---|---|---|---|---|---|---|---|"
     }.items():
         (folder / f"{key}.md").write_text(body + "\n", encoding="utf8")
 
@@ -69,42 +69,42 @@ def context(folder, state):
     inputs, output = STEPS[step]
     print(folder, read(folder / "state.json"))
     if state["check_due"]:
-        print("Тільки перевірка зображення. Не генерувати.")
+        print("Inspect the image only. Do not generate.")
     print(read(ROOT / "workflow/shared.md"), read(ROOT / f"workflow/{step}.md"))
     if step in ("board", "images", "video", "fix"):
         print(read(ROOT / "workflow/motion.md"))
     for name in ["notes.md", *inputs]:
         print(f"\n--- {name} ---\n{read(folder / name)}")
     if step == "board":
-        print("Формат одного плану:", read(ROOT / "docs/shot.json"))
-    print("Записати у", output, "і оновити state.json та notes.md.")
+        print("Sample shot:", read(ROOT / "docs/shot.json"))
+    print("Write to", output, "and update state.json and notes.md.")
 
 
 def validate(shots, state):
-    require(isinstance(shots, list) and shots, "Додай плани до shots.json")
+    require(isinstance(shots, list) and shots, "Add shots to shots.json")
     ids = set()
     total = 0
     for shot in shots:
         name = shot["id"]
-        require(re.fullmatch(r"s[0-9]{2,}", name) and name not in ids, f"ID плану: {name}")
+        require(re.fullmatch(r"s[0-9]{2,}", name) and name not in ids, f"Shot ID: {name}")
         require(shot["start"] in ("cut", "continue"), f"{name}: start")
         if shot["start"] == "continue":
-            require(ids and not prev["map"]["D"].strip(), f"{name}: неможливе продовження")
+            require(ids and not prev["map"]["D"].strip(), f"{name}: invalid continuation")
         ids.add(name)
-        require(shot["seconds"] in state["lengths"], f"{name}: тривалість для цієї моделі")
-        require(0 <= shot["trim"] < shot["seconds"], f"{name}: зріз")
+        require(shot["seconds"] in state["lengths"], f"{name}: unsupported duration for this model")
+        require(0 <= shot["trim"] < shot["seconds"], f"{name}: invalid trim")
         total += shot["seconds"] - shot["trim"]
-        require(len(shot["caption"].split()) <= 8, f"{name}: титр довший за 8 слів")
-        require(shot["light"] in ("day", "night"), f"{name}: світло")
-        require(type(shot["end_image"]) is bool and isinstance(shot["uses"], list), f"{name}: поля")
+        require(len(shot["caption"].split()) <= 8, f"{name}: caption exceeds 8 words")
+        require(shot["light"] in ("day", "night"), f"{name}: invalid lighting")
+        require(type(shot["end_image"]) is bool and isinstance(shot["uses"], list), f"{name}: invalid fields")
         for field in ("frame", "end", "camera", "risk", "role"):
             require(shot[field].strip(), f"{name}: {field}")
         groups = shot["map"]
         require(set(groups) == set("ABCD") and all(isinstance(x, str) for x in groups.values()),
-                f"{name}: потрібні рядки A–D")
-        require(any(groups[k].strip() for k in "BCD"), f"{name}: немає дії")
+                f"{name}: expected strings for groups A–D")
+        require(any(groups[k].strip() for k in "BCD"), f"{name}: missing action")
         if groups["D"].strip() and shot["end_image"]:
-            print(f"Увага — {name}: D може зникнути перед кінцевим кадром")
+            print(f"Warning — {name}: D may disappear before the end frame")
         prev = shot
     return total
 
@@ -122,50 +122,50 @@ def build(shot, style, state, draft=False):
     if shot.get("sound"):
         lines.append("SOUND: " + shot["sound"] + ", ambient only.")
     lines.append("Everything else keeps its place, shape and count.")
-    settings = f"{state['model']} · 9:16 · {shot['seconds']} с"
+    settings = f"{state['model']} · 9:16 · {shot['seconds']} s"
     if shot["trim"]:
-        settings += f" · зрізати початок {shot['trim']} с"
+        settings += f" · trim start {shot['trim']} s"
     refs = []
     if not draft:
         require(not state["check_due"] and name not in state["needs_review"],
-                f"{name}: потрібна перевірка")
+                f"{name}: review required")
         for slot in (["start", "end"] if shot["end_image"] else ["start"]):
             key = name + "-" + slot
-            require(state["approved"].get(key), f"Немає погодження {key}")
+            require(state["approved"].get(key), f"Missing approval for {key}")
             refs.append(state["approved"][key])
     else:
-        settings = "ЧЕРНЕТКА · " + settings
+        settings = "DRAFT · " + settings
     return "\n".join([settings, *refs, "\nIMAGE", start, "\nVIDEO", *lines])
 
 
 
 def asset(folder, rel, directory, suffixes):
-    require(isinstance(rel, str) and rel, f"Бракує шляху до файла у {directory}/")
+    require(isinstance(rel, str) and rel, f"Missing file path in {directory}/")
     path = Path(rel)
     require(not path.is_absolute() and path.parts[:1] == (directory,)
-            and ".." not in path.parts, f"Неприпустимий шлях {rel}")
+            and ".." not in path.parts, f"Invalid path {rel}")
     file = folder / path
     require(file.resolve().is_relative_to(folder.resolve() / directory)
             and file.is_file() and file.stat().st_size and file.suffix.lower() in suffixes,
-            f"Перевір файл {rel}")
+            f"Check file {rel}")
     return file
 
 
 def pack(folder, shots, state):
     """Collect only approved local assets. Visual QA stays with the agent."""
     total = validate(shots, state)
-    require(not state["check_due"] and not state["needs_review"], "Спочатку перевір кадри")
+    require(not state["check_due"] and not state["needs_review"], "Review frames first")
     files = []
-    guide = [f"# {folder.name} · 9:16 · {total} с після монтажу", state["model"],
-             "Завантаж кадри у відповідні слоти генератора. Скопіюй англійський текст руху.",
-             "Після генерації обріж початок за вказівкою і додай титри в редакторі."]
+    guide = [f"# {folder.name} · 9:16 · {total} s after editing", state["model"],
+             "Load the frames into the matching slots in the generator. Paste the English motion prompt.",
+             "After generation, trim the start as indicated and add captions in the editor."]
     for shot in shots:
         name = shot["id"]
-        guide.extend(["", f"## {name} · {shot['seconds']} с · зрізати {shot['trim']} с"])
+        guide.extend(["", f"## {name} · {shot['seconds']} s · trim {shot['trim']} s"])
         for slot in (["start", "end"] if shot["end_image"] else ["start"]):
             key = name + "-" + slot
             ref = state["approved"].get(key)
-            require(ref, f"Немає погодження {key}")
+            require(ref, f"Missing approval for {key}")
             image = asset(folder, ref, "media", (".png", ".jpg", ".jpeg", ".webp"))
             with image.open("rb") as stream:
                 sig = stream.read(12)
@@ -174,16 +174,16 @@ def pack(folder, shots, state):
                      ".jpg": sig.startswith(b"\xff\xd8\xff"),
                      ".jpeg": sig.startswith(b"\xff\xd8\xff"),
                      ".webp": sig[:4] == b"RIFF" and sig[8:] == b"WEBP"}
-            require(valid[kind], f"Невідомий формат {ref}")
+            require(valid[kind], f"Unknown format {ref}")
             files.append((image, key + kind))
-            label = "Старт" if slot == "start" else "Кінець"
+            label = "Start" if slot == "start" else "End"
             guide.append(f"- {label} — {key}{kind}")
         prompt = asset(folder, shot.get("video_prompt"), "prompts", (".txt",))
-        require(read(prompt).strip(), f"Порожній промпт {name}")
+        require(read(prompt).strip(), f"Empty prompt {name}")
         files.append((prompt, name + "-motion.txt"))
-        guide.extend([f"- Рух — {name}-motion.txt", f"- Титр — {shot['caption']}"])
+        guide.extend([f"- Motion — {name}-motion.txt", f"- Caption — {shot['caption']}"])
     output = folder / "exports"
-    require(not output.is_symlink(), "Перевір папку exports")
+    require(not output.is_symlink(), "Check folder exports")
     output.mkdir(exist_ok=True)
     version = 1
     while (target := output / f"{folder.name}-v{version:02}.zip").exists():
@@ -215,7 +215,7 @@ def main():
             print(path.stem, "—", load(path)["image"][:90])
         return
     folder = ROOT / "episodes" / args.id
-    require(not folder.is_symlink(), "Потрібна звичайна папка ролика")
+    require(not folder.is_symlink(), "Expected a regular episode directory")
     if args.command == "new":
         new(folder, args.idea, args.style, args.video_style)
         print(folder)
@@ -230,12 +230,12 @@ def main():
         return
     total = validate(shots, state)
     if args.command == "check":
-        print(f"{len(shots)} планів · монтаж {total} с · перегляд {state['needs_review']}")
+        print(f"{len(shots)} shots · edited duration {total} s · review {state['needs_review']}")
         if not 20 <= total <= 30:
-            print("Поза типовим діапазоном серії 20–30 с. Звір із задумом.")
+            print("Outside the usual 20–30 second range. Check the brief.")
         return
     shot = next((s for s in shots if s["id"] == args.shot), None)
-    require(shot, "Немає такого плану")
+    require(shot, "Unknown shot")
     print(build(shot, load(folder / "style.json"), state, args.draft))
 
 
@@ -243,4 +243,4 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        raise SystemExit(f"Перевір файли ролика або параметри — {error}")
+        raise SystemExit(f"Check episode files or arguments — {error}")

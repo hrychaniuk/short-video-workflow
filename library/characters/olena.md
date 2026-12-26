@@ -1,7 +1,7 @@
-# olena · вигадана героїня · приклад
+# Olena · fictional character example
 
-- Роль — майстриня, 35 років. Струнка, темне каре до підборіддя, прямий проділ, круглі металеві окуляри.
-- Одяг — синя сорочка з двома накладними кишенями, один жовтий олівець у лівій кишені героїні. Рукави до ліктів.
-- Можуть змінюватися поза, міміка, напрям погляду й освітлення.
-- Перевірка — у профіль видиме одне скельце, олівець не переходить на інший бік тіла. Невидимі деталі не домальовувати.
-- STYLE береться з ролика. SUBJECT — додати погоджені фронт, ¾ і профіль за потреби. Зараз зображень немає.
+- A 35-year-old craftswoman. Slim build, dark chin-length bob, center part, round metal-framed glasses.
+- Blue shirt, two patch pockets, a single yellow pencil in her left pocket. Elbow-length sleeves.
+- Pose, expression, gaze and lighting may change.
+- In profile only one lens is visible. Keep the pencil on the same side of her body. Omit hidden details.
+- STYLE comes from the episode. For SUBJECT, add approved front, three-quarter and profile views as needed. No reference images yet.

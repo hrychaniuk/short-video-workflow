@@ -1,8 +1,8 @@
 # THE MOTION MAP. Nothing in the frame stays without a group; similar things and the background may share one entry. Imagine the thing now and one second later:
-A. Стоїть: nothing has changed. It is drawn, and the video prompt does not list it.
-B. Рухається цілим: the same shape in another place or at another angle. It is drawn once, in its first position.
-C. Змінюється на місці: the same place, but its shape or surface keeps changing. It is drawn calm and plain, and the video prompt says how it changes.
-D. Швидке і мінливе: every mark is new, because it is fast, small, or lives for a moment. It is never drawn, neither in the start nor in the end image. Only the video prompt creates it.
+A. Static: nothing has changed. It is drawn, and the video prompt does not list it.
+B. Moves as a unit: the same shape in another place or at another angle. It is drawn once, in its first position.
+C. Changes in place: the same place, but its shape or surface keeps changing. It is drawn calm and plain, and the video prompt says how it changes.
+D. Fast and transient: every mark is new, because it is fast, small, or lives for a moment. It is never drawn, neither in the start nor in the end image. Only the video prompt creates it.
 C or D? If the scene loses its shape or light without the thing, its main body is C, and only the separate marks it throws off are D. If the scene stays the same without it, all of it is D.
 A thing with moving parts gets one entry for the whole and one for each part: what it is joined to, where it turns, which way it can go. Parts driven by one cause count as one movement.
 For everything in B, C and D write what drives it, where it starts, which way it goes, along what, where it ends, and whether it lasts for the whole shot.
