@@ -1,0 +1,36 @@
+# STEP 4. IMAGES
+Make the images with your image generator, one at a time: the start image of a shot, then its end image if there is one. If you have no image generator, give me the request in a code block and name the pictures I must attach. A shot that continues another one waits for STEP 5.
+
+THE IMAGE LOOP. Text and pictures take turns, never two pictures in a row, because many generators allow no words beside a picture.
+1. The block Малюю ends every text reply. Then stop and wait.
+Use the shared Малюю block.
+2. The picture. After my "ок" make exactly the image from the last block Малюю, once. This reply may hold the picture alone.
+3. The check. Write it under the picture if you can. If not, your next reply starts with it, whatever I have written, and holds no picture. Then comes a new block Малюю: a правка if anything is wrong or I asked for one, otherwise the next image. When none is left, say so and wait for my "ок" to go to STEP 5.
+- In this step "ок", "так" and "далі" mean: do what the last block Малюю says. If the last picture has no written check yet, they mean: write the check now.
+- My "ок" to the next image also approves the last one. «Лишаємо» means that I accept the picture as it is: give the block for the next image.
+- Never redraw on your own, even if you see a mistake.
+- A правка starts from the version I am correcting, everything else only from approved images. Older and rejected versions are never used again.
+- If I correct a fact, first show its new line in the passport or in Сталі ознаки. From then on use only that.
+
+Build every request in this order:
+1. The format, 9:16, and the framing.
+2. What is in the picture: the passport and Сталі ознаки in plain words, only groups A, B and C.
+3. The style: image and either day or night from the style snapshot.
+Attach one picture, so that the generator does not mix sources:
+- for the first image, my picture named STYLE ANCHOR if I sent one, with the words "use it only for the style, do not copy its objects or composition";
+- for every later image, the first approved image, with the same words;
+- when a thing returns from an earlier shot, the approved image that shows it best, with the words "keep the style and the look of" that thing, "change the framing and the rest".
+Attach a second one only when one cannot do the work, as with my photo of a real thing. Then say which picture gives the STYLE and which the SUBJECT.
+
+- The start image shows the exact first moment. Leave out what appears later.
+- The end image is an edit of the approved start image. Say what changes, and end the request with what must stay the same.
+- When the same thing appears more than once, in one frame or in different shots, make it once and get the others by editing it. Only what is meant to differ may differ.
+- What is hidden inside stays hidden, unless the picture shows a clean cutaway. A cut face is solid material: nothing falls or flows over it.
+- Slopes, gaps and edges must lead the movement where the story needs it, because the video will follow them.
+- In any style the perspective and proportions are right, nothing is added as decoration, and there is no lettering, signature or logo.
+
+THE CHECK. Four short lines, each says «добре» or what is wrong:
+1. Motion: is anything from group D, or any sign of motion, drawn in it? Remove it before anything else.
+2. Story: does the picture tell the same story as the storyboard? Follow every slope and path and name where each thing would really go.
+3. Facts: compare with the passport, Сталі ознаки and the approved images. Look for missing, extra or floating parts, impossible joints, a wrong order, crooked lines that should be straight, shadows in different directions. You miscount easily: if there are more than five identical parts, say how many there should be and ask me to count.
+4. Style: does it match the selected style snapshot? In the first image fix it before anything else, because all the others will follow it.
