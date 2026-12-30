@@ -80,7 +80,10 @@ def context(folder, state):
     active = {topics.resolve(state)}
     active.update(topics.resolve(state, shot) for shot in load(folder / "shots.json"))
     for topic in sorted(active - {"general"}):
-        print(read(ROOT / "workflow/topics" / topic / "guide.md"))
+        directory = ROOT / "workflow/topics" / topic
+        print(read(directory / "guide.md"))
+        for excerpt in topics.MODULES[topic].excerpts(directory, step):
+            print(excerpt)
     for name in ["notes.md", *inputs]:
         print(f"\n--- {name} ---\n{read(folder / name)}")
     if step == "board":
@@ -217,16 +220,23 @@ def snapshot(shots, files, state):
         for file, key in files}}
 
 
+def check_observations(shots, state, observations):
+    for shot in shots:
+        module = topics.MODULES.get(topics.resolve(state, shot))
+        for role in (["start", "end"] if shot["end_image"] else ["start"]):
+            slot = f"{shot['id']}-{role}"
+            note = observations.get(slot)
+            if module:
+                module.check_review(slot, note)
+            else:
+                require(isinstance(note, str) and note.strip(), f"Missing visual inspection for {slot}")
+
+
 def review(folder, shots, state, observations, continuity):
     """Record the agent's visual inspection. Never infer quality from file metadata."""
     files, _ = collect(folder, shots, state)
     require(continuity.strip(), "Missing sequence comparison")
-    for _, key in files:
-        if key.endswith(".txt"):
-            continue
-        slot = Path(key).stem
-        note = observations.get(slot)
-        require(isinstance(note, str) and note.strip(), f"Missing visual inspection for {slot}")
+    check_observations(shots, state, observations)
     state["visual_review"] = dict(snapshot=snapshot(shots, files, state),
                                   frames=observations, continuity=continuity)
     save(folder / "state.json", state)
@@ -236,6 +246,13 @@ def pack(folder, shots, state):
     files, guide = collect(folder, shots, state)
     require(state.get("visual_review", {}).get("snapshot") == snapshot(shots, files, state),
             "ALERT: missing or stale visual review. Inspect all frames and run review.")
+    recorded = state["visual_review"]
+    check_observations(shots, state, recorded.get("frames", {}))
+    report = folder / "review.json"
+    if report.exists():
+        current = load(report)
+        require(all(current.get(k) == recorded.get(k) for k in ("frames", "continuity")),
+                "ALERT: review.json changed. Recheck before packing.")
     output = folder / "exports"
     require(not output.is_symlink(), "Check folder exports")
     output.mkdir(exist_ok=True)

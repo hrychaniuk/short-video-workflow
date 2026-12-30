@@ -25,7 +25,7 @@ Compare the subjects and motion direction in each shot with its approved image. 
 
 Review the complete ordered sequence side by side, including first versus last and every shared boundary. Open each full file again. Check proportions, material changes, missing or premature parts, direction of forces, supported camera views and the exact CAMERA line against the board. Alert on contradictions and block affected shots. Recheck after any edit. Never package a failed sequence as separate shots.
 
-For a passing sequence, finish review.json at the episode root. Include a specific observation for each start and required end plus the cross-shot comparison. Example for one shot:
+For a passing sequence, finish review.json at the episode root. Include a specific observation for each start and required end plus the cross-shot comparison. Use the active topic guide for specialist observation fields, including in mixed episodes. Example for one general shot:
 
 ```json
 {"frames":{"s01-start":"One dry cup on the indoor sill. Closed glass separates it from the courtyard."},"continuity":"The cup stays left of the same latch. The locked view exposes no new surfaces."}

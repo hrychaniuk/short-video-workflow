@@ -41,6 +41,12 @@ python3 short.py context pavilion
 
 The episode default lives in state.json. A shot's optional `topic` overrides it. Context includes the selected guides once each. Check, build, review and pack apply the matching checks per shot. Unknown names fail validation. Older episodes without a topic retain the previous foundation check for shots marked with that stage. Re-record visual review after changing the topic or upgrading from a snapshot without a topic.
 
+### Offline architecture skills
+
+[Architecture](../workflow/topics/architecture/guide.md) maps four [pinned skills](../workflow/topics/architecture/vendor/README.md) to the production stages. Context checks the selected files against local SHA-256 digests before printing the required passages. No network, IDE extension or model provider is needed for this lookup. The agent must read the passages and inspect actual images. No image analysis runs inside the CLI.
+
+For architectural shots, use the guide's review.json example for each frame. General shots still use a string. Existing architecture reviews containing only strings must be redone before packing. The source files stay in the project and are excluded from episode ZIPs.
+
 ## Styles
 
 The ink profile preserves the original v21 technique. The gouache profile is an alternative for testing. Copy [styles/ink.json](../styles/ink.json) to styles/NAME.json. Change id, image, day, night and video. Optionally set anchor to a versioned reference path relative to the repository root. The agent attaches actual images.

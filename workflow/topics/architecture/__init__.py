@@ -1,4 +1,5 @@
 """Check recorded plan evidence. The agent compares the actual images."""
+from .skills import excerpts
 
 
 def legacy_shot(shot):
@@ -15,3 +16,11 @@ def validate(shot):
                        for k in ("reference", "comparison"))):
         raise ValueError(f"ALERT {shot['id']}: unknown footprint. "
                          "Use a verified plan or show a local detail.")
+
+
+def check_review(slot, note):
+    if (not isinstance(note, dict) or note.get("verdict") != "pass"
+            or not all(isinstance(note.get(k), str) and note[k].strip()
+                       for k in ("reference", "geometry", "critique"))):
+        raise ValueError(f"ALERT {slot}: architecture review requires a reference, "
+                         "geometry comparison, critique and passing verdict.")

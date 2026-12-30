@@ -1,0 +1,4 @@
+# Preserve upstream bytes for checksum validation, including on Windows.
+* -text
+# The unmodified CC BY 4.0 license ends with a blank line.
+construction-agent-skills/LICENSE whitespace=-blank-at-eof

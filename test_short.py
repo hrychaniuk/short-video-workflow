@@ -127,6 +127,66 @@ class Workflow(unittest.TestCase):
             short.context(self.folder, dict(self.state, step="images"))
         self.assertEqual(stream.getvalue().count("## Construction footprint"), 1)
 
+    def test_offline_architecture_reading(self):
+        expected = {
+            "facts": {"drawing-qa", "visualization-rendering"},
+            "concepts": {"visualization-rendering"},
+            "board": {"drawing-qa", "visualization-rendering", "render-prompt"},
+            "images": {"visualization-rendering", "render-prompt", "render-critique-before-client"},
+            "video": {"visualization-rendering", "render-critique-before-client"},
+            "fix": {"drawing-qa", "visualization-rendering", "render-prompt",
+                    "render-critique-before-client"},
+        }
+        markers = {"drawing-qa": "plan/elevation/section consistency",
+                   "visualization-rendering": "Use staged previews",
+                   "render-prompt": "Holding the same building across views",
+                   "render-critique-before-client": "architectural credibility"}
+        for step in short.STEPS:
+            with self.subTest(step), contextlib.redirect_stdout(io.StringIO()) as stream:
+                short.context(self.folder, dict(self.state, topic="architecture", step=step))
+                output = stream.getvalue()
+                self.assertEqual({k for k, v in markers.items() if v in output}, expected[step])
+                self.assertNotIn("Hide it", output)
+                self.assertNotIn("Optional bounded component picker", output)
+        with contextlib.redirect_stdout(io.StringIO()) as stream:
+            short.context(self.folder, dict(self.state, topic="architecture", check_due=True))
+            self.assertIn("architectural credibility", stream.getvalue())
+
+    def test_changed_skill_blocks_only_affected_context(self):
+        directory = short.ROOT / "workflow/topics/architecture/vendor"
+        prompt = directory / "architect/skills/render-prompt/SKILL.md"
+        prompt.write_text("changed")
+        with contextlib.redirect_stdout(io.StringIO()) as stream:
+            short.context(self.folder, dict(self.state, step="images"))
+            self.assertNotIn("Required architecture reading", stream.getvalue())
+            short.context(self.folder, dict(self.state, topic="architecture", step="facts"))
+            with self.assertRaisesRegex(ValueError, "Unverified local skill"):
+                short.context(self.folder, dict(self.state, topic="architecture", step="board"))
+
+    def test_mixed_architecture_review(self):
+        self.setup_export()
+        shots = [self.shot, dict(self.shot, id="s02", topic="architecture")]
+        self.state["approved"]["s02-start"] = self.state["approved"]["s01-start"]
+        note = dict(reference="Elevation A", geometry="Two roof windows match",
+                    critique="The eaves cast consistent shadows", verdict="pass")
+        for invalid in ("Looks fine", dict(note, verdict="blocked"), dict(note, geometry=" "),
+                        dict(note, reference=""), dict(note, critique="")):
+            with self.subTest(note=invalid), self.assertRaisesRegex(ValueError, "s02-start"):
+                short.review(self.folder, shots, self.state,
+                             {"s01-start": "Dry cup", "s02-start": invalid}, "Same window")
+        short.review(self.folder, shots, self.state,
+                     {"s01-start": "Dry cup", "s02-start": note}, "Same window")
+        with short.ZipFile(short.pack(self.folder, shots, self.state)) as archive:
+            self.assertEqual(len(archive.namelist()), 5)
+        short.save(self.folder / "review.json", {
+            "frames": {"s01-start": "Dry cup", "s02-start": dict(note, verdict="blocked")},
+            "continuity": "Same window"})
+        with self.assertRaisesRegex(ValueError, "review.json changed"):
+            short.pack(self.folder, shots, self.state)
+        self.state["visual_review"]["frames"]["s02-start"] = "Old review"
+        with self.assertRaisesRegex(ValueError, "s02-start"):
+            short.pack(self.folder, shots, self.state)
+
     def test_topic_scope_and_legacy(self):
         # The same stage name can have a different meaning in another topic.
         self.shot.update(stage="foundation", frame="A makeup brush applies foundation.")
