@@ -31,8 +31,10 @@ Attach a second one only when one cannot do the work, as with my photo of a real
 - Slopes, gaps and edges must lead the movement where the story needs it, because the video will follow them.
 - In any style the perspective and proportions are right, nothing is added as decoration, and there is no lettering, signature or logo.
 
+VISUAL INSPECTION. Immediately open each output at useful detail before generating a dependent frame. Compare against the actual master and preceding valid stage side by side. Verify silhouette, relative widths and heights, counts, contact points, hand anatomy, gravity and the order of events. Apply the active topic checks to the relevant shots. Zoom into ambiguous details. A hidden critical feature is unresolved. Record observations per slot in review.json as described in workflow/video.md. If a batch already exists, inspect every file individually and compare the complete sequence now. Stop on defects per AGENTS.md. Never clear a defect by promising the animation will fix it.
+
 THE CHECK. Four short lines, each says «pass» or what is wrong:
 1. Motion: is anything from group D, or any sign of motion, drawn in it? Remove it before anything else.
 2. Story: does the picture tell the same story as the storyboard? Follow every slope and path and name where each thing would really go.
-3. Facts: compare with the fact sheet, Continuity details and the approved images. Look for missing, extra or floating parts, impossible joints, a wrong order, crooked lines that should be straight, shadows in different directions. You miscount easily: if there are more than five identical parts, say how many there should be and ask me to count.
+3. Facts: compare with the fact sheet, Continuity details and the approved images. Look for missing, extra or floating parts, impossible joints, a wrong order, crooked lines that should be straight, shadows in different directions. You miscount easily: if there are more than five identical parts, count in small groups yourself and compare with the reference.
 4. Style: does it match the selected style snapshot? In the first image fix it before anything else, because all the others will follow it.

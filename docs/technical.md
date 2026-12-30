@@ -16,6 +16,7 @@ Skip new if the agent has already created the episode. After the storyboard is p
 python3 short.py check rain-window
 python3 short.py build rain-window s01 --draft
 python3 short.py build rain-window s01
+python3 short.py review rain-window
 python3 short.py pack rain-window
 ```
 
@@ -25,7 +26,20 @@ For a dry run, put the [example shot](shot.json) inside the empty JSON array in 
 - **check** validates timing, trims, shot IDs, caption length, motion groups and continuation constraints. It does not inspect pixels.
 - **build** prints a suggested start image request and motion prompt. It requires approval records, a completed inspection and no outstanding review for the shot. The agent verifies visible details. End frames are separate edits of approved start frames.
 - **--draft** previews prompts before approval and labels them as drafts. It writes no files.
+- **check** requires documented coverage for moving cameras. See workflow/motion.md. Keep a single matching CAMERA line in each final prompt.
+- **review** records the agent's visual findings from review.json (workflow/video.md) against the current storyboard and file digests. Existing episodes also require this step before export. The CLI cannot see pixels or verify that evidence is true. Reinspect and update findings before recording a new review.
 - **pack** creates a versioned ZIP in exports/. Each shot needs a video_prompt path such as prompts/s01-video-v01.txt. All approved images must be local files under media/. The packer checks approval state, the presence of prompts and the file signatures of PNG, JPEG and WebP images. The agent must open each file to review its contents and geometry.
+
+## Topic selection
+
+The agent chooses a [topic](../workflow/topics/README.md) independently of style. The default is `general`. For example:
+
+```sh
+python3 short.py new pavilion "How the pavilion is assembled" --topic architecture --style gouache
+python3 short.py context pavilion
+```
+
+The episode default lives in state.json. A shot's optional `topic` overrides it. Context includes the selected guides once each. Check, build, review and pack apply the matching checks per shot. Unknown names fail validation. Older episodes without a topic retain the previous foundation check for shots marked with that stage. Re-record visual review after changing the topic or upgrading from a snapshot without a topic.
 
 ## Styles
 
@@ -42,6 +56,7 @@ AGENTS.md                       Conversation and approval rules
 CLAUDE.md                       Imports the same rules
 .claude/skills/short/           Optional Claude Code command
 workflow/                       Six stages, shared commands and motion map
+workflow/topics/                Optional subject guides and checks
 styles/                         Still image treatment, light and video introduction
 library/characters/             Character traits and reference views
 library/objects/                Prop structure and part counts

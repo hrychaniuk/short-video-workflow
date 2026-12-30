@@ -2,6 +2,14 @@
 
 Plan the movement after the story is chosen and before composing stills. This is an internal pass within the storyboard stage. It needs no extra user approval. Apply it in every visual style, including AUTO.
 
+## View coverage before proposing motion
+
+For each recurring subject, record a canonical reference, visible faces, fixed proportions, landmark counts and unknown sides. Trace opening, intermediate and final sightlines. A single photograph cannot establish unseen geometry. Even a small orbit can reveal unknown surfaces. Require consistent views covering the entire path or a verified 3D model for an orbit, reverse view or rotation of the subject. A second invented angle does not count. Verify model renders against the master. Check whether each promised manual action can be shown within its time budget.
+
+If unsupported, alert immediately before generating. Offer a locked shot of the visible face, a cut to a verified detail or an in-frame crop. Never promise a safe angle based on degrees alone. Record any revised path. Use "Locked." for a fixed camera. Other paths require view_evidence in shots.json with camera copied exactly, coverage ("visible-only" for a move within verified pixels or "multi-view" for supported changes of viewpoint), and basis identifying sources and landmarks. Run check before drawing.
+
+## Shot planning
+
 1. Write one line per shot in board.md: opening composition → what starts moving and why → route through the scene → final composition and what the viewer learns → transition out. Name the subject, its screen direction and a recognizable landmark that connects the views. Record what stays fixed in world space.
 2. Start the first meaningful action or reveal within the first second unless the story needs a deliberate pause. Make the change easy to see on a phone with sound off. A tiny tilt, ambient movement, a slow zoom on an unchanged diagram or a prescribed camera move without a destination is insufficient.
 3. Choose one dominant action. A moving subject can carry the shot with the camera locked. A camera move can carry a reveal if it uncovers new information. Describe its path, framing and destination. Use foreground occlusion, a change of scale or a change of viewpoint when motivated. Alternate movement and brief readable arrivals. Vary shot duration with the action.

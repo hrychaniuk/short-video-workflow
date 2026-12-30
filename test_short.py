@@ -103,11 +103,112 @@ class Workflow(unittest.TestCase):
         (self.folder / path).write_bytes(b"\x89PNG\r\n\x1a\n")
         self.state["approved"]["s01-start"] = path
         self.shot["video_prompt"] = "prompts/s01-video-v01.txt"
-        (self.folder / self.shot["video_prompt"]).write_text("Camera locked.")
+        (self.folder / self.shot["video_prompt"]).write_text("CAMERA: Locked.")
+
+    def record_review(self):
+        short.review(self.folder, [self.shot], self.state,
+                     {"s01-start": "One cup indoors behind closed glass."},
+                     "Rain stays outside throughout.")
+
+    def test_topic_context(self):
+        path = self.folder.parent / "model"
+        short.new(path, "Model", "gouache", topic="architecture")
+        state = short.load(path / "state.json")
+        self.assertEqual(state["topic"], "architecture")
+        with contextlib.redirect_stdout(io.StringIO()) as stream:
+            short.context(path, state)
+        self.assertIn("## Construction footprint", stream.getvalue())
+        for step in short.STEPS:
+            with self.subTest(step), contextlib.redirect_stdout(io.StringIO()) as stream:
+                short.context(self.folder, dict(self.state, step=step))
+                self.assertNotIn("footprint", stream.getvalue())
+        short.save(self.folder / "shots.json", [self.shot, dict(self.shot, topic="architecture", id="s02")])
+        with contextlib.redirect_stdout(io.StringIO()) as stream:
+            short.context(self.folder, dict(self.state, step="images"))
+        self.assertEqual(stream.getvalue().count("## Construction footprint"), 1)
+
+    def test_topic_scope_and_legacy(self):
+        # The same stage name can have a different meaning in another topic.
+        self.shot.update(stage="foundation", frame="A makeup brush applies foundation.")
+        short.validate([self.shot], self.state)
+        specialist = dict(self.state, topic="architecture")
+        with self.assertRaisesRegex(ValueError, "unknown footprint"):
+            short.validate([self.shot], specialist)
+        short.validate([dict(self.shot, topic="general")], specialist)
+        del self.state["topic"]
+        with self.assertRaisesRegex(ValueError, "unknown footprint"):
+            short.validate([self.shot], self.state)
+        short.validate([dict(self.shot, stage="other")], self.state)
+
+    def test_unknown_topic(self):
+        with self.assertRaisesRegex(ValueError, "Unknown topic"):
+            short.validate([dict(self.shot, topic="../other")], self.state)
+        with self.assertRaisesRegex(ValueError, "Unknown topic"):
+            short.new(self.folder.parent / "bad", "Test", "ink", topic="typo")
+
+    def test_topic_change_requires_review(self):
+        self.setup_export()
+        self.record_review()
+        self.state["topic"] = "architecture"
+        with self.assertRaisesRegex(ValueError, "stale"):
+            short.pack(self.folder, [self.shot], self.state)
+
+    def test_foundation_requires_verified_footprint(self):
+        self.shot["topic"] = "architecture"
+        self.shot.update(stage="foundation", footprint=dict(
+            source="perspective", reference="Front image", comparison="Looks similar"))
+        with self.assertRaisesRegex(ValueError, "unknown footprint"):
+            short.validate([self.shot], self.state)
+        self.shot["footprint"] = dict(source="plan", reference="plan-v1",
+                                      comparison="Offset wings meet at the recessed link")
+        short.validate([self.shot], self.state)
+
+    def test_view_coverage(self):
+        self.shot["camera"] = "Orbit 6 degrees"
+        for mode in (None, "visible-only"):
+            self.shot["view_evidence"] = dict(camera=self.shot["camera"], coverage=mode,
+                                               basis="Front photo")
+            with self.assertRaisesRegex(ValueError, "ALERT"):
+                short.validate([self.shot], self.state)
+        self.shot["view_evidence"].update(coverage="multi-view", basis="Matched model renders")
+        short.validate([self.shot], self.state)
+        self.shot["camera"] = "Orbit 180 degrees"
+        with self.assertRaisesRegex(ValueError, "ALERT"):
+            short.validate([self.shot], self.state)
+
+    def test_review_required_and_invalidated(self):
+        self.setup_export()
+        with self.assertRaisesRegex(ValueError, "visual review"):
+            short.pack(self.folder, [self.shot], self.state)
+        with self.assertRaisesRegex(ValueError, "s01-start"):
+            short.review(self.folder, [self.shot], self.state, {}, "Checked")
+        self.record_review()
+        for path in (self.state["approved"]["s01-start"], self.shot["video_prompt"]):
+            with (self.folder / path).open("ab") as stream:
+                stream.write(b"\nchanged")
+            with self.assertRaisesRegex(ValueError, "stale"):
+                short.pack(self.folder, [self.shot], self.state)
+            self.record_review()
+        (self.folder / self.shot["video_prompt"]).write_text("CAMERA: Orbit around house")
+        with self.assertRaisesRegex(ValueError, "ALERT"):
+            self.record_review()
+
+    def test_end_review_and_board_revision(self):
+        self.setup_export()
+        self.shot["end_image"] = True
+        self.state["approved"]["s01-end"] = self.state["approved"]["s01-start"]
+        with self.assertRaisesRegex(ValueError, "s01-end"):
+            self.record_review()
+        self.shot["end_image"] = False
+        self.record_review()
+        self.shot["end"] = "Cup tips over."
+        with self.assertRaisesRegex(ValueError, "stale"):
+            short.pack(self.folder, [self.shot], short.load(self.folder / "state.json"))
 
     def test_export_files_and_versioning(self):
         self.setup_export()
         (self.folder / "media/rejected.png").write_bytes(b"rejected")
+        self.record_review()
         one = short.pack(self.folder, [self.shot], self.state)
         two = short.pack(self.folder, [self.shot], self.state)
         self.assertNotEqual(one, two)
@@ -115,7 +216,7 @@ class Workflow(unittest.TestCase):
             self.assertIsNone(archive.testzip())
             self.assertEqual(set(archive.namelist()), {"START.md", "s01-start.png", "s01-motion.txt"})
             self.assertIn("5 s after editing", archive.read("START.md").decode())
-            self.assertEqual(archive.read("s01-motion.txt"), b"Camera locked.")
+            self.assertEqual(archive.read("s01-motion.txt"), b"CAMERA: Locked.")
 
     def test_no_false_handoff(self):
         self.setup_export()
@@ -154,5 +255,6 @@ class Workflow(unittest.TestCase):
         text = short.build(self.shot, self.style, self.state, draft=True)
         self.assertNotRegex(text, r"[\u0400-\u04ff]")
         self.setup_export()
+        self.record_review()
         with short.ZipFile(short.pack(self.folder, [self.shot], self.state)) as archive:
             self.assertIn("Caption — " + brief, archive.read("START.md").decode())
