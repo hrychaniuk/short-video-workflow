@@ -23,7 +23,9 @@ Attach one picture, so that the generator does not mix sources:
 Attach a second one only when one cannot do the work, as with my photo of a real thing. Then say which picture gives the STYLE and which the SUBJECT.
 
 - The start image shows the exact first moment. Leave out what appears later.
-- The end image is an edit of the approved start image. Say what changes, and end the request with what must stay the same.
+- For each pair, create the approved opening first. Build the destination from the opening as an edit for a continuous view, or use it as a reference for a new viewpoint. State the final framing, what entered or left the frame, and what must stay the same. Keep adjacent shots connected by their shared landmark.
+- Before accepting a pair, inspect both actual images side by side. Check for a visible change, one plausible motion path and consistent object identity. If a pair fails, propose a targeted correction or a split before writing the prompt.
+- If a planned end is also the next opening, reuse the identical file under both approval keys without redrawing or requesting a duplicate approval. Recheck both linked shots when that image changes. A planned match cannot replace a required rendered continuation.
 - When the same thing appears more than once, in one frame or in different shots, make it once and get the others by editing it. Only what is meant to differ may differ.
 - What is hidden inside stays hidden, unless the picture shows a clean cutaway. A cut face is solid material: nothing falls or flows over it.
 - Slopes, gaps and edges must lead the movement where the story needs it, because the video will follow them.
