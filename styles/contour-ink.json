@@ -1,0 +1,31 @@
+{
+  "id": "contour-ink",
+  "image": "Monochrome black pen on luminous warm ivory textured paper. Follow the supplied drawing reference ONLY for linework: bold tapering curved contour hatching that wraps around cylindrical forms, varying stroke spacing, lively irregular pen edges, dark interlocking diamond crosshatching in deep shadows only, large shapes of bare paper for light. Strong graphic silhouette and sparse lines. No color fills, no gray wash, no pencil smudging, no rendered gradients. No lettering, notes, signatures, numbers, drawn arrows, extra geometric objects, pen or diagrams outside the scene.",
+  "day": "One broad upper-left light with airy hatched shadows to lower right.",
+  "night": "Single side light, nearly solid ink in deepest shadow.",
+  "video": "Preserve the original curved black ink hatching and unmarked warm ivory paper, with the lines anchored to their surfaces.",
+  "anchor": null,
+  "typography": {
+    "family": "IBM Plex Mono",
+    "face": "Medium",
+    "weight": 500,
+    "size_px": 54,
+    "foreground": "#1A1916",
+    "background": "#FFF9E9",
+    "canvas": [
+      1080,
+      1920
+    ],
+    "max_lines": 2,
+    "align": "center",
+    "box_px": [
+      86,
+      995,
+      800,
+      220
+    ],
+    "file": "IBMPlexMono-Medium.ttf",
+    "source": "https://github.com/google/fonts/tree/main/ofl/ibmplexmono",
+    "sha256": "a9b4c49bb299e05b5f6c481e7fb5e78943d2793249a0c8874ab574a2d1ea6755"
+  }
+}

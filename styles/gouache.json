@@ -4,5 +4,28 @@
   "day": "Day: soft upper-left daylight, cool unified cast shadows.",
   "night": "Night: a single amber lamp, deep indigo shadows facing away from it.",
   "video": "Animate this gouache painting in one continuous shot. Keep opaque matte color planes, crisp silhouettes and broad brush edges consistent in every new detail.",
-  "anchor": null
+  "anchor": null,
+  "typography": {
+    "family": "Montserrat Alternates",
+    "face": "SemiBold",
+    "weight": 600,
+    "size_px": 58,
+    "foreground": "#FFF4D6",
+    "background": "#233952",
+    "canvas": [
+      1080,
+      1920
+    ],
+    "max_lines": 2,
+    "align": "center",
+    "box_px": [
+      86,
+      995,
+      800,
+      220
+    ],
+    "file": "MontserratAlternates-SemiBold.ttf",
+    "source": "https://github.com/google/fonts/tree/main/ofl/montserratalternates",
+    "sha256": "8596df6b4c8c51d227ad7bed7a69d6d7bbd4fcb388a318e0afd8e29135c7d909"
+  }
 }

@@ -107,4 +107,8 @@ Open **START.md** in the archive. For each shot, choose the start frame, add the
 
 Image extensions follow the original files. Name a different generator before the storyboard stage if you want the chat to check its supported durations and end frames.
 
+### Captions
+
+Each style sets the caption typeface and colours for the episode. The archive includes the font, licence and editing preset under `typography/` when the episode has captions. Apply them in your editor. Frames for Flow remain free of text.
+
 [Creator comparison in Ukrainian](docs/chat-review.md) · [Change log](CHANGELOG.md)

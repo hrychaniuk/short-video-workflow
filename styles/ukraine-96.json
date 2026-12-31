@@ -1,0 +1,31 @@
+{
+  "id": "ukraine-96",
+  "image": "Candid early independent Ukraine family snapshot, summer 1996. Faded consumer 35mm colour negative, inexpensive compact point-and-shoot lens, slightly soft optical focus, tactile chunky film grain, uneven exposure, dense warm brown shadows, amber skin tones, olive foliage, dusty violet blues and chalky warm whites. Unposed documentary realism. No modern items, no smartphones, no timestamp, no captions, no borders or watermark.",
+  "day": "Ordinary sunny summer afternoon. Slightly clipped highlights in direct sun, deep patches of shade.",
+  "night": "Faded warm domestic lamps, deep grainy shadows and on-camera flash.",
+  "video": "One continuous candid mid-1990s Ukrainian home movie shot. Preserve warm faded film grain, natural movement, consistent clothing, faces and period detail.",
+  "anchor": null,
+  "typography": {
+    "family": "PT Sans Narrow",
+    "face": "Bold",
+    "weight": 700,
+    "size_px": 68,
+    "foreground": "#FFE6A9",
+    "background": "#34262A",
+    "canvas": [
+      1080,
+      1920
+    ],
+    "max_lines": 2,
+    "align": "center",
+    "box_px": [
+      86,
+      995,
+      800,
+      220
+    ],
+    "file": "PT_Sans-Narrow-Web-Bold.ttf",
+    "source": "https://github.com/google/fonts/tree/main/ofl/ptsansnarrow",
+    "sha256": "e69d83bcf5bd647892b4e2b22f5098dabd55c989413513197722fc156fb9f00e"
+  }
+}

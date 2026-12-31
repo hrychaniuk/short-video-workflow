@@ -4,5 +4,28 @@
   "day": "Day: even light from the upper left, one lit side, one shaded side and one hatched shadow for every object, all in the same direction.",
   "night": "Night: one warm pale yellow light. Around it the paper stays almost bare; away from it fine, straight, parallel strokes grow denser until the dark is almost black. Objects are bright toward the light, dark on the far side, with a thin light edge against the darkness, and their shadows point away from the light.",
   "video": "Animate this hand-drawn ink sketch as one continuous shot. Everything in it, also what is new, keeps the same black pen line, hatching, cream paper and light washes.",
-  "anchor": null
+  "anchor": null,
+  "typography": {
+    "family": "PT Serif",
+    "face": "Bold",
+    "weight": 700,
+    "size_px": 62,
+    "foreground": "#241F1B",
+    "background": "#F8F0DC",
+    "canvas": [
+      1080,
+      1920
+    ],
+    "max_lines": 2,
+    "align": "center",
+    "box_px": [
+      86,
+      995,
+      800,
+      220
+    ],
+    "file": "PT_Serif-Web-Bold.ttf",
+    "source": "https://github.com/google/fonts/tree/main/ofl/ptserif",
+    "sha256": "038ba7336bd7ea14f12ad155bed51a4345cac5153275d521dec3ba04021c526e"
+  }
 }

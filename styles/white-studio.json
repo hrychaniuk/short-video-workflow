@@ -1,0 +1,31 @@
+{
+  "id": "white-studio",
+  "image": "Photographic studio portrait on a pure seamless white floor and backdrop. High-key editorial photography, muted warm ochre and cool gray palette, soft tactile fabrics, realistic proportions and fine hair detail. Barely visible contact shadows. Generous white negative space, no seams, typography or extra scenery.",
+  "day": "Broad diffuse daylight from upper left, bright white background with soft tonal rolloff on the subject.",
+  "night": "Soft studio key against a white cyclorama, subtle cool shadows.",
+  "video": "Animate the photograph as one continuous studio shot. Maintain photographic texture, stable proportions, a white seamless floor, soft contact shadows and consistent light on every new surface.",
+  "anchor": null,
+  "typography": {
+    "family": "Fira Sans",
+    "face": "Medium",
+    "weight": 500,
+    "size_px": 58,
+    "foreground": "#23252A",
+    "background": "#FFFFFF",
+    "canvas": [
+      1080,
+      1920
+    ],
+    "max_lines": 2,
+    "align": "center",
+    "box_px": [
+      86,
+      995,
+      800,
+      220
+    ],
+    "file": "FiraSans-Medium.ttf",
+    "source": "https://github.com/google/fonts/tree/main/ofl/firasans",
+    "sha256": "cbc1842cbed8c1d1146ba7c9db97d8f28c9bedfd25f41c5b0e1259ca48622328"
+  }
+}

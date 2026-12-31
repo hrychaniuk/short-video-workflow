@@ -4,6 +4,7 @@ import sys
 import quality as qa
 import usage
 import continuity
+import typography
 import json
 import re
 from pathlib import Path
@@ -53,11 +54,13 @@ def new(folder, idea, style, video_style=None, topic="general", mode="guided", m
     look.update(video=motion["video"], video_style=motion["id"])
     for key in ("image", "day", "night", "video"):
         require(look[key].strip(), f"Empty style field {key}")
+    assets = typography.check(ROOT / "styles/fonts" / slug(style), look["typography"])
     profile = load(ROOT / "models" / (slug(model) + ".json"))
     require(mode in qa.MODES and (duration is None or duration > 0), "Check mode and duration")
     folder.mkdir(parents=True, exist_ok=False)
     for directory in ("media", "prompts"):
         (folder / directory).mkdir()
+    typography.freeze(folder, look["typography"], assets)
     save(folder / "style.json", look)
     save(folder / "state.json", dict(step="facts", topic=topic, pending_action="Check the premise",
          target=None, check_due=False, approved={}, needs_review=[], done=False,
@@ -330,6 +333,10 @@ def collect(folder, shots, state):
         qa.compare_prompt(shot, read(prompt), "\n".join(motion_lines(shot, style)))
         files.append((prompt, name + "-motion.txt"))
         guide.extend([f"- Motion — {name}-motion.txt", f"- Caption — {shot['caption']}"])
+    if any(shot["caption"] for shot in shots) and "typography" in style:
+        resources, hint = typography.handoff(folder, style["typography"])
+        files.extend(resources)
+        guide.insert(3, hint)
     return files, guide
 
 

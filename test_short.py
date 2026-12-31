@@ -194,7 +194,7 @@ class Workflow(unittest.TestCase):
         self.accept(shots)
         short.review(self.folder, shots, self.state)
         with short.ZipFile(short.pack(self.folder, shots, self.state)) as archive:
-            self.assertEqual(len(archive.namelist()), 5)
+            self.assertEqual(len(archive.namelist()), 8)
         report["frames"]["s02-start"]["verdict"] = "blocked"
         short.save(self.folder / "review.json", report)
         with self.assertRaisesRegex(ValueError, "s02-start"):
@@ -295,7 +295,8 @@ class Workflow(unittest.TestCase):
         self.assertNotEqual(one, two)
         with short.ZipFile(one) as archive:
             self.assertIsNone(archive.testzip())
-            self.assertEqual(set(archive.namelist()), {"START.md", "s01-start.png", "s01-motion.txt"})
+            self.assertEqual(set(archive.namelist()), {"START.md", "s01-start.png", "s01-motion.txt",
+                "typography/PT_Serif-Web-Bold.ttf", "typography/OFL.txt", "typography/preset.json"})
             self.assertIn("5 s after editing", archive.read("START.md").decode())
             self.assertEqual(archive.read("s01-motion.txt"), self.prompt.read_bytes())
 
@@ -671,3 +672,34 @@ class Workflow(unittest.TestCase):
         first = short.prepare(self.folder, [self.shot], self.state, "s01-start")
         for part in ("seam", "fastener", "joint"):
             self.assertTrue(any(part in question for question in first["checks"]))
+
+    def test_caption_fonts_for_all_themes(self):
+        for file in (short.ROOT / "styles").glob("*.json"):
+            with self.subTest(style=file.stem):
+                target = self.folder.parent / ("preview-" + file.stem)
+                short.new(target, "Test", file.stem, video_style="ink")
+                config = short.load(file)["typography"]
+                self.assertEqual(short.load(target / "typography/preset.json"), config)
+                self.assertEqual(short.load(target / "style.json")["typography"], config)
+                self.assertEqual((target / "typography" / config["file"]).read_bytes(),
+                                 (file.parent / "fonts" / file.stem / config["file"]).read_bytes())
+                prompt = short.build(self.shot, short.load(target / "style.json"), self.state, True)
+                self.assertNotIn(config["family"], prompt)
+
+    def test_caption_font_is_frozen_and_checked(self):
+        self.setup_export()
+        self.record_review()
+        name = self.style["typography"]["file"]
+        (short.ROOT / "styles/fonts/ink" / name).write_bytes(b"changed")
+        with short.ZipFile(short.pack(self.folder, [self.shot], self.state)) as archive:
+            self.assertEqual(archive.read("typography/" + name), (self.folder / "typography" / name).read_bytes())
+        (self.folder / "typography" / name).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Caption font changed"):
+            short.pack(self.folder, [self.shot], self.state)
+
+    def test_captionless_handoff(self):
+        self.shot.update(silent=True, caption="")
+        self.setup_export()
+        self.record_review()
+        with short.ZipFile(short.pack(self.folder, [self.shot], self.state)) as archive:
+            self.assertFalse(any(name.startswith("typography/") for name in archive.namelist()))

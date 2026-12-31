@@ -67,3 +67,9 @@ Follow [topic selection](../workflow/topics/README.md). Set --topic architecture
 ## Earlier episodes
 
 Leave completed episodes and ZIPs untouched. To revise an older episode without approvals, create a fresh ID and copy only the relevant brief, facts, concept, board, style and source assets. Map older camera text to verified move fields and convert risk descriptions into levels and fallbacks. Resolve references and plan checks. Repeat creative and visual review. Never invent authorizations from a legacy path.
+
+## Caption typography
+
+Each styles/ID.json has a typography block. Keep one unmodified, redistributable static TTF with its matching OFL.txt in styles/fonts/ID/. Record the source, SHA-256, family and face as reported by Pillow. Verify the Ukrainian alphabet and punctuation before accepting a new font. Keep the existing face on every shot and revision. For a mixed style use the still profile's typography. Override only on request.
+
+The episode freezes the font, license and preset alongside its style snapshot. The export includes typography/ only for captioned sequences. Scale size_px and box_px from the reference canvas. Coordinates are left, top, width, height in pixels. Use the specified foreground on the background panel. Keep captions centred and break at natural phrases within max_lines. Shorten text that still overflows. The editor applies the preset. No font installation or video rendering occurs during export. Legacy snapshots without typography remain unchanged.

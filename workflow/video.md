@@ -28,3 +28,5 @@ Review the complete ordered sequence side by side, including first versus last a
 Use docs/review.json as the schema. Add a continuity verdict with reviewer and answers for identity, route and sequence. Record specific evidence. Take the motion prompt from the VIDEO section of build exactly, omitting settings and image instructions. If directions need revision, correct the underlying shot, revisit direct and recheck affected decisions.
 
 Run review, then pack. On failure keep the package blocked. Share the verified archive link, settings, trim and upload instructions with the usage summary. Captions belong in the editor. No account records, source photos or internal reviews in the bundle.
+
+For captioned episodes point to the bundled typography folder. Keep one frozen face, weight, size and palette throughout. Check line breaks against the preset. Apply captions in editing only.
