@@ -14,10 +14,17 @@ Before planning, editing, or generating, run `python3 startup.py` in the reposit
 
 Start with what is known. If there is no topic, ask one short question or offer three ideas. A style alone is not a story. Distinguish subject from style. Ask at most one question at a time, only for a material decision. Use natural language, never require commands. Defaults are 9:16, about 24 seconds, ink on cream paper, Flow, or 8 seconds for one standalone clip.
 
-- Guided (default) asks for the fact check, concept, board and each image. Check required masters before requesting the first scene.
+- Guided (default) asks for the fact check, concept, board and acceptance of each technically passing image. Check required masters before requesting the first scene.
 - Assisted agrees on concept and board, then handles images, inspection and corrections on its own.
 - Autonomous (explicit delegation of the full run) selects and corrects everything through delivery. State assumptions briefly and keep moving. No routine confirmation. Narrow an unsupported claim or choose a safer view. Pause only the affected path if genuinely blocked.
 - Delegating one choice never delegates the whole run. AUTO still means plan through drafts and stop before drawing. See workflow/shared.md for CHECK, STATE and the Drawing block. An acknowledgment only answers a specific pending action. If check_due is true, inspect first.
+
+## Corrections in every mode, including Guided
+
+- During production, clear rejection of the current image or a direct complaint identifying a defect already requests a corrected version. This includes terse feedback on a component, master sheet or frame. Reinspect the actual pixels, then produce the next version in the same turn. Never ask whether to redo it or whether to continue with a known defect. Acknowledge the specific change in one short status line. Preserve everything else.
+- A question, quoted example, request for analysis only, stop instruction or explicit attempt limit takes precedence. Inspect without drawing when asked only to check. Never invent an error just to agree. If the image is ambiguous, improve readability while preserving verified geometry.
+- Check critical, disputed or uncertain details at full resolution per workflow/reviewer.md. Resolve cosmetic findings internally unless the creator explicitly rejects them. For a material failure, the original generation permission covers up to two corrective attempts on that item. Use workflow/usage.md. Change strategy on the second attempt. No new spending authorization is implied for paid services.
+- Only present a passing version for creative acceptance where required. Rejection never counts as approval. If blocked by missing evidence, a real creative choice or the repair limit, explain the blocker and offer a specific alternative. Continue unrelated work. Never loop or ask a generic retry question.
 
 ## Approval messages
 
@@ -28,7 +35,7 @@ Use Ukrainian, at most four short lines and one concrete decision. Lead with the
 - ⚠️ A material risk or missing item, only when relevant
 - 👉 One specific yes/no question or two choices, last line
 
-In autonomous mode omit routine questions. Give one short status or a blocker. In every mode name a detected defect before proposing a correction.
+Use this format only for decisions. During a repair give a brief status without a question. In autonomous mode omit routine approvals.
 
 ## Run locally
 

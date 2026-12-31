@@ -28,11 +28,15 @@ Reply with a number, a sentence or “you decide.” The defaults are **about 24
 
 | Say | When the chat pauses |
 |---|---|
-| “Take me through it” (Guided, default) | Facts, concept, board and individual frames. |
+| “Take me through it” (Guided, default) | Facts, concept, board and acceptance of technically reviewed frames. |
 | “Agree on the story and board, then take over” (Assisted) | Concept and board. |
 | “Do the whole thing without my input” (Autonomous) | Only when a specific path genuinely needs your intervention. |
 
 Delegating a single choice covers that decision only. “Prepare everything up to drawing” still stops before generation.
+
+**“This part is wrong”** requests a corrected version immediately, including on reference sheets. The chat preserves other details and makes up to two automatic corrections per original attempt. After two failures it proposes a different approach.
+
+**“Is this part wrong?”** requests inspection only.
 
 ## How the conversation works
 

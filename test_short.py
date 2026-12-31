@@ -703,3 +703,26 @@ class Workflow(unittest.TestCase):
         self.record_review()
         with short.ZipFile(short.pack(self.folder, [self.shot], self.state)) as archive:
             self.assertFalse(any(name.startswith("typography/") for name in archive.namelist()))
+
+    def test_correction_budget_survives_resume(self):
+        base = "master-01-v01"
+        for i in (1, 2):
+            key = f"master-01-v0{i+1}"
+            msg = usage.track(self.folder, "before", key, {}, repair_of=base)
+            self.assertIn(f"{i}/2", msg)
+            with self.assertRaisesRegex(ValueError, "pending correction"):
+                usage.track(self.folder, "before", "duplicate", {}, repair_of=base)
+            usage.track(self.folder, "after", key, {}, outcome="failed")
+        with self.assertRaisesRegex(ValueError, "Repair limit"):
+            usage.track(self.folder, "before", "attempt-four", {}, repair_of=base)
+        with self.assertRaisesRegex(ValueError, "original attempt"):
+            usage.track(self.folder, "before", "attempt-five", {}, repair_of=key)
+        self.assertEqual(len(short.load(self.folder / "usage.json")), 2)
+        self.assertIn("1/2", usage.track(self.folder, "before", "other-v02", {}, repair_of="other-v01"))
+
+    def test_correction_does_not_approve_the_result(self):
+        usage.track(self.folder, "before", "s01-start-v02", {}, repair_of="s01-start-v01")
+        usage.track(self.folder, "after", "s01-start-v02", {})
+        self.assertFalse(short.load(self.folder / "state.json")["approved"])
+        with self.assertRaisesRegex(ValueError, "user approval required"):
+            qa.decision(self.state, "frame", "agent", "Corrected the reported issue")

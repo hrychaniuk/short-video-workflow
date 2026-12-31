@@ -40,11 +40,13 @@ def report(record):
     return " | ".join(parts)
 
 
-def track(folder, phase, key, raw, tokens=None, outcome="ok"):
+def track(folder, phase, key, raw, tokens=None, outcome="ok", repair_of=None):
     path = folder / "usage.json"
     if path.is_symlink():
         raise ValueError("Expected local usage file")
     events = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
+    if repair_of is not None and phase != "before":
+        raise ValueError("Specify the repair target only before a generation")
     if phase == "summary":
         done = [e for e in events.values() if "after" in e]
         known = [e["tokens"] for e in done if e["tokens"] is not None]
@@ -64,6 +66,18 @@ def track(folder, phase, key, raw, tokens=None, outcome="ok"):
             raise ValueError("Attempt already recorded. Give each retry a new ID.")
         events[key] = dict(id=key, started=now, before=windows(raw))
         message = "Baseline stored"
+        if repair_of is not None:
+            if not re.fullmatch(r"[a-z0-9_-]{1,80}", repair_of) or repair_of == key:
+                raise ValueError("Supply the original attempt ID as the repair target")
+            if events.get(repair_of, {}).get("repair_of"):
+                raise ValueError("Use the original attempt ID across all automatic corrections")
+            repairs = [e for e in events.values() if e.get("repair_of") == repair_of]
+            if any("after" not in e for e in repairs):
+                raise ValueError("Finish the pending correction before starting another")
+            if len(repairs) >= 2:
+                raise ValueError("Repair limit reached. Stop generation and propose an alternative.")
+            events[key]["repair_of"] = repair_of
+            message = f"Correction {len(repairs) + 1}/2 for {repair_of}"
     elif phase == "after" and key in events and "after" not in events[key]:
         events[key].update(finished=now, after=windows(raw), tokens=tokens, outcome=outcome)
         message = report(events[key])

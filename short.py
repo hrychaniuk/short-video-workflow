@@ -90,7 +90,7 @@ def context(folder, state):
         print(read(ROOT / "workflow/motion.md"), read(ROOT / "workflow/map.md"))
     if step in ("images", "video", "fix"):
         print(read(ROOT / "workflow/map.md"))
-    if step in ("masters", "images"):
+    if step in ("masters", "images", "fix"):
         print(read(ROOT / "workflow/usage.md"))
     if step in ("board", "masters", "images", "video", "fix"):
         cards = qa.references(ROOT, folder, load(folder / "shots.json"), strict=False)
@@ -406,6 +406,7 @@ def main():
             p.add_argument("phase", nargs="?", choices=["before", "after", "summary"], default="summary")
             p.add_argument("attempt", nargs="?")
             p.add_argument("--tokens", type=int)
+            p.add_argument("--repair-of", metavar="BASE")
             p.add_argument("--outcome", choices=["ok", "failed", "cancelled"], default="ok")
         if cmd == "build":
             p.add_argument("shot")
@@ -424,7 +425,7 @@ def main():
     state = load(folder / "state.json")
     if args.command == "usage":
         raw = {} if args.phase == "summary" else json.load(sys.stdin)
-        print(usage.track(folder, args.phase, args.attempt, raw, args.tokens, args.outcome))
+        print(usage.track(folder, args.phase, args.attempt, raw, args.tokens, args.outcome, args.repair_of))
         return
     if args.command == "status":
         print({key: state.get(key) for key in ("step", "mode", "pending_action", "needs_review", "issues")})

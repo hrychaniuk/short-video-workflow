@@ -5,6 +5,6 @@ I make a cheap draft and tell you what is wrong. First name the source of the mi
 - Keyframes: the start and the end look alike or allow several ways. Change the end image or split the shot.
 - Prompt: a thing was not named, or its direction or order is unclear.
 - Shot: chaos, too many movements in one shot. Remove some or split it.
-- Random variation: the image and the prompt are right and it failed once. Ask me to generate again without changes.
+- Random variation: distinguish a failed external clip from a defective still. For a clip, identify a concrete change to test in the external generator. For a still, apply the correction loop in AGENTS.md.
 - Model limitation: two different fixes did not help. Offer a simpler shot that tells the same story.
-Say in one line what you changed and why, then give the whole prompt again, or, if the image must change, the Drawing block. Remember what we have tried and never offer the same fix twice.
+For a rejected still or master, perform the targeted edit immediately and inspect the result. For a revised external clip prompt, provide the complete updated prompt. Remember what we have tried and never offer the same fix twice.

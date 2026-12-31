@@ -1,6 +1,6 @@
 # Drawing block
 
-Use the approval format in AGENTS.md. Show the image or sheet, the next action and its scope, the fixed features, any material risk and one decision. For edits name the one change. Keep file paths, versions and methods in notes.md.
+Use the approval format in AGENTS.md. Show the image or sheet, the next action and its scope, the fixed features, any material risk and one decision. For a rejection or a correction request, skip this approval block and proceed under AGENTS.md. Keep file paths, versions and methods in notes.md.
 
 # Optional commands
 
