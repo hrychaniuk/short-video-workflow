@@ -200,7 +200,7 @@ def approve(folder, shots, state, key, path, actor, words):
 
 def collect(folder, shots, state):
     cards = pipeline.verify_plan(ROOT, folder, shots, state)
-    pipeline.verify_acceptance(folder, shots, state, cards, "draft")
+    pipeline.verify_acceptance(ROOT, folder, shots, state, cards, "draft")
     style = load(folder / "style.json")
     files = []
     guide = [f"# {folder.name} · {settings.ratio(state['config'])}", state["model"],

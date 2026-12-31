@@ -1,5 +1,5 @@
 import React, {useEffect,useState} from 'react';
-import {AbsoluteFill,Composition,Sequence,staticFile,useCurrentFrame,useDelayRender,registerRoot} from 'remotion';
+import {AbsoluteFill,Composition,Sequence,staticFile,useCurrentFrame,useDelayRender} from 'remotion';
 import {Audio} from '@remotion/media';
 import {timelineSchema,type SceneProps,type Timeline,type Shot} from './schema';
 import {ClipPlayer,StillMotion,Texture,Caption} from './components/Media';
@@ -55,7 +55,7 @@ function Segment({timeline,shot,scenes}:{timeline:Timeline;shot:Shot;scenes:Scen
   </AbsoluteFill>;
 }
 
-export const registerEpisode=(input:unknown, custom:Scenes)=>{
+export const episodeRoot=(input:unknown, custom:Scenes)=>{
   const scenes:Scenes={Label,Arrow,LineChart,Counter,LayerRig,Compare,...custom};
   const Episode = (timeline:Timeline)=>{
     const t=timeline.style.typography;
@@ -73,9 +73,9 @@ export const registerEpisode=(input:unknown, custom:Scenes)=>{
       </Sequence>)}
     </AbsoluteFill>;
   };
-  registerRoot(()=> <Composition id="Episode" component={Episode} defaultProps={timelineSchema.parse(input)}
+  return ()=> <Composition id="Episode" component={Episode} defaultProps={timelineSchema.parse(input)}
     calculateMetadata={({props})=>{
       const t=timelineSchema.parse(props);
       return {props:t,width:t.width,height:t.height,fps:t.fps,durationInFrames:t.frames};
-    }}/>);
+    }}/>;
 };

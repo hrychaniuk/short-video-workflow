@@ -40,7 +40,7 @@ def verify_clip(root, folder, shots, state, key, path):
     stream = next((s for s in info["streams"] if s["codec_type"] == "video"), None)
     formats = set(info["format"]["format_name"].split(","))
     allowed = {".mp4": "mp4", ".webm":"webm", ".mov":"mov"}
-    require(stream and allowed[Path(path).suffix.lower()] in formats, f"{key}: unsupported clip format")
+    require(stream and allowed.get(Path(path).suffix.lower()) in formats, f"{key}: unsupported clip format")
     config = state["config"]
     out = config["output"]
     w, h = stream["width"], stream["height"]
@@ -214,9 +214,9 @@ def build(root, folder, shots, state, cards, target):
                     (folder / "scenes" / (s["scene"]+".tsx")).is_file()})
     imports = [f'import Scene{i} from "../scenes/{name}";' for i,name in enumerate(names)]
     registry = ", ".join(f"{name}:Scene{i}" for i,name in enumerate(names))
-    entry.write_text('\n'.join(['import {registerEpisode} from "../../../remotion/Episode";',
+    entry.write_text('\n'.join(['import {registerRoot} from "remotion";\nimport {episodeRoot} from "../../../remotion/Episode";',
                                 'import data from "./timeline.json";', *imports,
-                                'registerEpisode(data, {' + registry + '});', '']),encoding="utf8")
+                                'registerRoot(episodeRoot(data, {' + registry + '}));', '']),encoding="utf8")
     return entry
 
 

@@ -161,7 +161,7 @@ def review_slot(root, folder, shots, state, key, path, actor=None, words=None, r
     cards = verify_plan(root, folder, shots, state)
     sh = by_slot(shots, key)
     if key.endswith("-clip"):
-        verify_acceptance(folder, shots, state, cards, "draft")
+        verify_acceptance(root, folder, shots, state, cards, "draft")
     if key.endswith("-end"):
         verify_frame(folder, sh, sh["id"] + "-start", state, cards)
     version = version_info(folder, sh, key, state, cards)
@@ -230,8 +230,8 @@ def render_version(folder, state, target, inputs):
     return record
 
 
-def verify_acceptance(folder, shots, state, cards, target):
-    inputs = render_input(folder.parent.parent, folder, shots, state, cards, target)
+def verify_acceptance(root, folder, shots, state, cards, target):
+    inputs = render_input(root, folder, shots, state, cards, target)
     record = render_version(folder, state, target, inputs)
     require(state.get(target, {}).get("render") == record, f"Accept {target} first")
 
@@ -250,7 +250,7 @@ def accept(root, folder, shots, state, target, actor, words):
         require(target in ("draft", "final"), "Invalid stage")
         cards = verify_plan(root, folder, shots, state)
         if target == "final":
-            verify_acceptance(folder, shots, state, cards, "draft")
+            verify_acceptance(root, folder, shots, state, cards, "draft")
         inputs = render_input(root, folder, shots, state, cards, target)
         state[target] = dict(choice, render=render_version(folder, state, target, inputs))
     save(folder / "state.json", state)
