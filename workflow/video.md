@@ -1,5 +1,5 @@
 # STEP 5. VIDEO PROMPTS
-When the images are approved, give one settings line, with “trim start” where the storyboard has it, and one filled template in a code block for every shot. Describe what the images really show. For a shot that continues another one, first ask me for the last frame of the finished clip.
+After draft acceptance, give one settings line, with “trim start” where the storyboard has it, and one filled template in a code block for each missing original clip. Describe what the images really show. For a shot that continues another one, first ask me for the last frame of the finished clip.
 
 Template. Replace the angle brackets and drop a line that has nothing to say:
 
@@ -25,8 +25,8 @@ Compare the subjects and motion direction in each shot with its approved image. 
 
 Review the complete ordered sequence side by side, including first versus last and every shared boundary. Open each full file again. Check proportions, material changes, missing or premature parts, direction of forces, supported camera views and the exact CAMERA line against the board. Alert on contradictions and block affected shots. Recheck after any edit. Never package a failed sequence as separate shots.
 
-Use docs/review.json as the schema. Add a continuity verdict with reviewer and answers for identity, route and sequence. Record specific evidence. Take the motion prompt from the VIDEO section of build exactly, omitting settings and image instructions. If directions need revision, correct the underlying shot, revisit direct and recheck affected decisions.
+Use docs/review.json as the schema. Add a continuity verdict with reviewer and answers for identity, route and sequence. Record specific evidence. Take the motion prompt from the VIDEO section of build exactly, omitting settings and image instructions. If directions need revision, correct the underlying shot, revisit accept board and recheck affected decisions.
 
 Run review, then pack. On failure keep the package blocked. Share the verified archive link, settings, trim and upload instructions with the usage summary. Captions belong in the editor. No account records, source photos or internal reviews in the bundle.
 
-For captioned episodes point to the bundled typography folder. Keep one frozen face, weight, size and palette throughout. Check line breaks against the preset. Apply captions in editing only.
+Use clips/SLOT-vNN.mp4. Inspect each clip against identity and motion. Write review.json clips entries with path, sha256 and plan from inspect_clip, reviewer, verdict and answers. The ZIP is only a manual generator input. Never include fonts, captions or source references. After approval run next. Deliver only an accepted final render.

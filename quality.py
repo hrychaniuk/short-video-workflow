@@ -59,14 +59,48 @@ def decode(path, frame=True, config=None):
         raise ValueError(f"Cannot decode {path.name}") from err
 
 
+def read_json(folder, name):
+    return json.loads(local(folder, name).read_text(encoding="utf8"))
+
+
+def check_layer(folder, item):
+    from PIL import Image
+    path = local(folder, item["path"])
+    require(path.suffix.lower() == ".png" and item["path"].startswith("media/"), "Expected local layer PNG")
+    with Image.open(path) as image:
+        require(image.format == "PNG" and "A" in image.getbands(), "Layer needs a real alpha channel")
+        alpha = image.getchannel("A")
+        w, h = image.size
+        require(alpha.getbbox() and all(alpha.getpixel((x, y)) == 0 for x in (0, w-1) for y in (0, h-1)),
+                "Layer needs visible content and transparent corners")
+        for key in ("anchor", "pivot"):
+            point = item.get(key)
+            require(isinstance(point, list) and len(point) == 2 and all(settings.number(v) for v in point),
+                    f"Expected {key} in pixels")
+    return digest(path.read_bytes())
+
+
 def references(root, folder, shots, strict=True):
     """Resolve only requested IDs. Episode-local cards can override shared examples."""
     manifest = folder / "refs.json"
     records = json.loads(local(folder, "refs.json").read_text(encoding="utf8")) if manifest.exists() else {}
     style = json.loads(local(folder, "style.json").read_text(encoding="utf8"))
     result = {}
-    for key in sorted({item for shot in shots for item in shot["uses"]}):
+    drawn = [dict({"move": {"kind": "locked"}, "end_image": False}, **shot) for shot in shots
+             if shot.get("kind") != "graphic" and "source" not in shot]
+    layers = {key for shot in shots for key in shot.get("layers", [])}
+    subjects = {key for shot in drawn for key in shot["uses"]}
+    require(not layers.intersection(subjects), "Layers and subject references need distinct IDs")
+    for key in sorted(subjects | layers):
         require(re.fullmatch(r"[a-z0-9][a-z0-9_-]*", key), f"Bad reference ID {key}")
+        if key in layers:
+            item = records.get(key)
+            if not strict:
+                result[key] = item or "UNKNOWN_REF"
+                continue
+            require(isinstance(item, dict) and item.get("role") == "layer", f"Missing layer {key}")
+            result[key] = dict(item, sha256=check_layer(folder, item))
+            continue
         cards = [p for kind in ("objects", "characters", "motion")
                  if (p := root / "library" / kind / (key + ".md")).is_file()]
         item = records.get(key)
@@ -84,7 +118,7 @@ def references(root, folder, shots, strict=True):
         require(isinstance(item, dict) and detail(item.get("description")), f"UNKNOWN_REF {key}")
         require(item.get("role") in ("style", "pose", "geometry", "subject", "motion"), f"Bad role {key}")
         result[key] = dict(item)
-    if style.get("anchor"):
+    if drawn and style.get("anchor"):
         result["@style"] = dict(role="style", path=style["anchor"])
     inspected = {}
 
@@ -107,7 +141,7 @@ def references(root, folder, shots, strict=True):
         elif not (item["role"] == "subject" and item.get("views")):
             require(not item.get("required") and item["role"] not in ("geometry", "pose", "style"),
                     f"NO_REF {key}")
-    masters = continuity.resolve(shots, result, inspect_file)
+    masters = continuity.resolve(drawn, result, inspect_file)
     if masters:
         result["@masters"] = masters
         result["@files"] = inspected
@@ -151,29 +185,11 @@ def assess(note, planned, label):
 
 def decision(state, stage, actor, words):
     mode = state["mode"]
-    human = mode == "guided" or (mode == "assisted" and stage == "board")
+    human = mode == "guided" or (mode == "assisted" and stage in ("story", "board", "draft", "final"))
     require(mode in MODES and actor in ("user", "agent"), "Unknown mode or actor")
     require(not human or actor == "user", f"{stage}: user approval required")
     require(isinstance(words, str) and words.strip(), "Record exact user words or agent rationale")
     return dict(by=actor, words=words, mode=mode, at=datetime.now(timezone.utc).isoformat())
-
-
-def plan_digest(root, folder, shots, state, cards=None):
-    files = {}
-    for name in ("idea.md", "facts.md", "concepts.md", "board.md", "style.json", "creative.json"):
-        body = local(folder, name).read_bytes()
-        if name == "idea.md":
-            require(body.strip(), "Empty idea.md")
-        elif name.endswith(".md"):
-            require(any(detail(line) for line in body.decode().splitlines() if not line.lstrip().startswith("#")),
-                    f"Empty {name}")
-        files[name] = digest(body)
-    creative = json.loads((folder / "creative.json").read_text(encoding="utf8"))
-    assess(creative, {k: "major" for k in CREATIVE}, "creative")
-    config = {k: state.get(k) for k in ("mode", "topic", "model", "lengths", "duration", "end_frame", "genre")}
-    content = [{k: v for k, v in shot.items() if k != "video_prompt"} for shot in shots]
-    payload = [config, files, content, references(root, folder, shots) if cards is None else cards]
-    return digest(json.dumps(payload, sort_keys=True).encode())
 
 
 def compare_prompt(shot, text, expected):

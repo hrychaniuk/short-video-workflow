@@ -4,17 +4,17 @@
       "reviewer": "self",
       "verdict": "pass",
       "answers": {
-        "Is there exactly one dry cup?": {
+        "Exactly one disc?": {
           "answer": "yes",
-          "seen": "One cup sits inside on the sill."
+          "seen": "One blue disc."
         },
-        "Is the visible pane free of drawn rain?": {
+        "Is the field clear?": {
           "answer": "yes",
-          "seen": "The closed pane and courtyard are still clear."
+          "seen": "Clear edges."
         },
         "Is the hatching even?": {
           "answer": "yes",
-          "seen": "The hatch follows the cylinder."
+          "seen": "Uniform strokes."
         }
       }
     }
@@ -25,15 +25,15 @@
     "answers": {
       "identity": {
         "answer": "yes",
-        "seen": "The same handle stays to the right."
+        "seen": "Same blue disc."
       },
       "route": {
         "answer": "yes",
-        "seen": "The fixed camera exposes no hidden geometry."
+        "seen": "Constant framing."
       },
       "sequence": {
         "answer": "yes",
-        "seen": "One opening leaves space for the rain outside."
+        "seen": "One continuous reveal."
       }
     }
   }

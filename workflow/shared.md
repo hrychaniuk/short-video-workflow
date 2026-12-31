@@ -10,4 +10,4 @@ Recognize these intents in ordinary conversation, including their Ukrainian name
 - CHECK (“check this picture”): inspect the last image or the attached one using workflow/reviewer.md. Respond in text only, then give the Drawing block if there is another image to propose.
 - STATE (“where did we leave off?”): collect the main idea, fact sheet, continuity details, storyboard with captions and motion maps, image versions and statuses, decisions, attempted fixes and the last Drawing block in one portable code block. List approved images needed in the next chat. Offer this when the conversation grows long or the correction budget is exhausted.
 
-After the last image is accepted, proceed directly to handoff.
+Follow next after each action.

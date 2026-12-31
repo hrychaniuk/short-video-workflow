@@ -17,3 +17,7 @@ Inspect real pixels per workflow/reviewer.md. Use a separate read-only reviewer 
 ## Decisions
 
 Assisted asks for story, board, draft and final. Guided asks for every acceptance. Autonomous handles every acceptance. Use the configured mode unless explicitly overridden. Record real user words or the agent's rationale. Never count rejection as approval. Show the result first. Use up to four short lines with one decision, relevant emoji, scope and cost. During corrections send a brief status without another permission question.
+
+## One action at a time
+
+Run `python3 short.py next ID` after creation, on resume and after every action. Execute only the returned action and read the listed files. Never edit state.json manually or choose a stage yourself. Use status for the Ukrainian overview. If who is user, show the result, ask one question and stop. Record the actual reply with accept or approve, then continue. A rejected version goes through reject with a concrete reason. Keep working on independent shots until next reports blocked. Use context for the episode and relevant pinned topic guidance.

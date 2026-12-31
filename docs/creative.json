@@ -4,31 +4,31 @@
   "answers": {
     "opening": {
       "answer": "yes",
-      "seen": "A dry cup sits against a stormy courtyard."
+      "seen": "A fills the frame."
     },
     "silent_read": {
       "answer": "yes",
-      "seen": "The latch reveals the pane separating the two spaces."
+      "seen": "B reveals a change."
     },
     "variety": {
       "answer": "yes",
-      "seen": "One deliberate contrast between the room and the outdoors."
+      "seen": "One shift in scale."
     },
     "motion": {
       "answer": "yes",
-      "seen": "Rain crosses the entire courtyard behind the pane."
+      "seen": "B crosses the field."
     },
     "necessity": {
       "answer": "yes",
-      "seen": "This single shot carries both premise and reveal."
+      "seen": "One change per shot."
     },
     "surprise": {
       "answer": "yes",
-      "seen": "The latch is easy to miss until the eye follows the sill."
+      "seen": "B emerges from A."
     },
     "ending": {
       "answer": "yes",
-      "seen": "The dry cup remains protected behind closed glass."
+      "seen": "Both values are visible."
     }
   }
 }

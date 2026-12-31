@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import short
+import pipeline as pipe
 import quality as qa
 import usage
 from PIL import Image
@@ -17,7 +18,7 @@ class Workflow(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        self.shot = short.load(short.ROOT / "docs/shot.json")
+        self.shot = short.load(short.ROOT / "tests/fixtures/clip.json")
         for folder in ("styles", "workflow", "docs", "models", "library"):
             shutil.copytree(short.ROOT / folder, root / folder)
         shutil.copy(short.ROOT / "config.json", root)
@@ -25,9 +26,16 @@ class Workflow(unittest.TestCase):
         switch.start()
         self.addCleanup(switch.stop)
         self.folder = root / "episodes/test"
-        short.new(self.folder, "Test", "ink")
+        short.new(self.folder, "Test", "ink", overrides={"duration": {"block": [1, 20]}})
         self.state = short.load(self.folder / "state.json")
         self.style = short.load(self.folder / "style.json")
+        def render_version(folder, state, target, inputs):
+            record = state["renders"].get(target, {})
+            qa.require(record.get("inputs") == inputs, "Missing or stale " + target)
+            return record
+        renderer = patch.object(pipe, "render_version", render_version)
+        renderer.start()
+        self.addCleanup(renderer.stop)
 
     def test_no_overwrite(self):
         with self.assertRaises(FileExistsError):
@@ -55,8 +63,8 @@ class Workflow(unittest.TestCase):
 
     def test_map(self):
         image, video = short.build(self.shot, self.style, self.state, True).split("\nVIDEO\n")
-        self.assertNotRegex(image.lower(), r"\brain\b")
-        self.assertIn("NEW: Fresh fine rain", video)
+        self.assertNotRegex(image.lower(), r"\bparticles\b")
+        self.assertIn("NEW: Fresh fine particles", video)
         self.assertNotIn(self.shot["map"]["A"], video)
         self.assertNotIn("CHANGING:", video)
 
@@ -67,11 +75,11 @@ class Workflow(unittest.TestCase):
             build()
         self.setup_export()
         self.assertIn("v02.png", build())
-        self.state["needs_review"] = ["s01"]
+        saved = self.state["approvals"].pop("s01-start")
         with self.assertRaises(ValueError):
             build()
-        self.state["needs_review"] = []
-        self.shot["transient_plan"] = "Cut before rain fades."
+        self.state["approvals"]["s01-start"] = saved
+        self.shot["transient_plan"] = "Cut before particles fades."
         self.shot["end_image"] = True
         with self.assertRaises(ValueError):
             build()
@@ -81,24 +89,26 @@ class Workflow(unittest.TestCase):
 
     def test_bad_shots(self):
         for prop, value in (("seconds", 5), ("trim", 6), ("map", {}), ("start", "continue"),
-                            ("caption", "word " * 9)):
+                            ("captions", [{"from":0, "to":1, "text":"слово " * 9}])):
             with self.subTest(prop), self.assertRaises(ValueError):
                 short.validate([{**self.shot, prop: value}], self.state)
         with self.assertRaises(ValueError):
             short.validate([self.shot, self.shot], self.state)
 
-    def test_continuation_after_rain(self):
+    def test_continuation_after_particles(self):
         with self.assertRaises(ValueError):
             short.validate([self.shot, dict(self.shot, id="s02", start="continue")], self.state)
 
     def test_resume(self):
         for step in short.STEPS:
             with self.subTest(step), contextlib.redirect_stdout(io.StringIO()) as stream:
-                short.context(self.folder, dict(self.state, step=step))
+                short.context(self.folder, self.state, step)
                 self.assertIn("# STEP", stream.getvalue())
+        self.setup_export()
+        short.save(self.folder / "review.json", {})
         with contextlib.redirect_stdout(io.StringIO()) as stream:
-            short.context(self.folder, dict(self.state, check_due=True))
-            self.assertIn("Inspect the image only", stream.getvalue())
+            short.context(self.folder, self.state)
+            self.assertIn("Inspect the file only", stream.getvalue())
             self.assertIn("STEP 4. IMAGES", stream.getvalue())
             self.assertNotIn("STEP 1. REALITY", stream.getvalue())
 
@@ -108,19 +118,47 @@ class Workflow(unittest.TestCase):
         for name in ("creative.json", "review.json"):
             shutil.copy(short.ROOT / "docs" / name, self.folder / name)
         for name in ("facts.md", "board.md", "concepts.md"):
-            (self.folder / name).write_text("One cup indoors.")
+            (self.folder / name).write_text("A moves toward B.")
         self.shot["video_prompt"] = "prompts/s01-video-v01.txt"
         self.prompt = self.folder / self.shot["video_prompt"]
         self.prompt.write_text(short.build(self.shot, self.style, self.state, True).split("\nVIDEO\n")[1])
         self.accept([self.shot])
 
+    def decide(self, target, shots, actor="user"):
+        pipe.accept(short.ROOT, self.folder, shots, self.state, target, actor, "Test decision")
+
+    def board(self, shots):
+        self.decide("story", shots)
+        self.decide("board", shots)
+        return pipe.verify_plan(short.ROOT, self.folder, shots, self.state)
+
+    def stamp(self, shots, slot, report):
+        sh = pipe.by_slot(shots, slot)
+        cards = qa.references(short.ROOT, self.folder, shots)
+        if not pipe.current(self.folder, slot):
+            shutil.copy(self.folder / "media/s01-start-v02.png", self.folder / f"media/{slot}-v02.png")
+        report["frames"][slot].update(pipe.version_info(self.folder, sh, slot, self.state, cards))
+        short.save(self.folder / "review.json", report)
+
+    def fake_render(self, shots, target="draft"):
+        folder = self.folder
+        cards = pipe.verify_plan(short.ROOT, folder, shots, self.state)
+        inputs = pipe.render_input(short.ROOT, folder, shots, self.state, cards, target)
+        record = dict(inputs=inputs, path="exports/test-" + target + "-v01.mp4", sha256="fixture")
+        self.state["renders"][target] = record
+        self.state[target] = dict(render=record)
+
     def accept(self, shots):
         short.save(self.folder / "shots.json", shots)
-        short.direct(self.folder, shots, self.state, "user", "yes")
+        self.board(shots)
         for sh in shots:
             for slot in short.slots(sh):
-                short.approve(self.folder, shots, self.state, slot, "media/s01-start-v02.png", "user", "yes")
-        self.state["step"] = "video"
+                report = short.load(self.folder / "review.json")
+                if slot not in report["frames"]:
+                    raise ValueError(slot + " requires review")
+                self.stamp(shots, slot, report)
+                short.approve(self.folder, shots, self.state, slot, f"media/{slot}-v02.png", "user", "yes")
+        self.fake_render(shots)
 
     def record_review(self):
         short.review(self.folder, [self.shot], self.state)
@@ -135,11 +173,11 @@ class Workflow(unittest.TestCase):
         self.assertIn("## Construction footprint", stream.getvalue())
         for step in short.STEPS:
             with self.subTest(step), contextlib.redirect_stdout(io.StringIO()) as stream:
-                short.context(self.folder, dict(self.state, step=step))
+                short.context(self.folder, self.state, step)
                 self.assertNotIn("footprint", stream.getvalue())
         short.save(self.folder / "shots.json", [self.shot, dict(self.shot, topic="architecture", id="s02")])
         with contextlib.redirect_stdout(io.StringIO()) as stream:
-            short.context(self.folder, dict(self.state, step="images"))
+            short.context(self.folder, self.state, "images")
         self.assertEqual(stream.getvalue().count("## Construction footprint"), 1)
 
     def test_offline_architecture_reading(self):
@@ -159,13 +197,13 @@ class Workflow(unittest.TestCase):
                    "render-critique-before-client": "architectural credibility"}
         for step in short.STEPS:
             with self.subTest(step), contextlib.redirect_stdout(io.StringIO()) as stream:
-                short.context(self.folder, dict(self.state, topic="architecture", step=step))
+                short.context(self.folder, dict(self.state, topic="architecture"), step)
                 output = stream.getvalue()
                 self.assertEqual({k for k, v in markers.items() if v in output}, expected[step])
                 self.assertNotIn("Hide it", output)
                 self.assertNotIn("Optional bounded component picker", output)
         with contextlib.redirect_stdout(io.StringIO()) as stream:
-            short.context(self.folder, dict(self.state, topic="architecture", check_due=True))
+            short.context(self.folder, dict(self.state, topic="architecture"), "images")
             self.assertIn("architectural credibility", stream.getvalue())
 
     def test_changed_skill_blocks_only_affected_context(self):
@@ -173,19 +211,19 @@ class Workflow(unittest.TestCase):
         prompt = directory / "architect/skills/render-prompt/SKILL.md"
         prompt.write_text("changed")
         with contextlib.redirect_stdout(io.StringIO()) as stream:
-            short.context(self.folder, dict(self.state, step="images"))
+            short.context(self.folder, self.state, "images")
             self.assertNotIn("Required architecture reading", stream.getvalue())
-            short.context(self.folder, dict(self.state, topic="architecture", step="facts"))
+            short.context(self.folder, dict(self.state, topic="architecture"), "facts")
             with self.assertRaisesRegex(ValueError, "Unverified local skill"):
-                short.context(self.folder, dict(self.state, topic="architecture", step="board"))
+                short.context(self.folder, dict(self.state, topic="architecture"), "board")
 
     def test_mixed_architecture_review(self):
         self.setup_export()
         shots = [self.shot, dict(self.shot, id="s02", topic="architecture", uses=[], views={}, no_subject="Standalone structure")]
         report = short.load(self.folder / "review.json")
         frame = report["frames"]["s01-start"]
-        note = dict(frame, reference="Elevation A", geometry="Two roof windows match",
-                    critique="The eaves cast consistent shadows")
+        note = dict(frame, reference="Elevation A", geometry="Two marks match",
+                    critique="Consistent shadows")
         for invalid in ("Looks fine", dict(note, verdict="blocked"), dict(note, geometry=" "),
                         dict(note, reference=""), dict(note, critique="")):
             with self.subTest(note=invalid), self.assertRaisesRegex(ValueError, "s02-start"):
@@ -195,7 +233,7 @@ class Workflow(unittest.TestCase):
         self.accept(shots)
         short.review(self.folder, shots, self.state)
         with short.ZipFile(short.pack(self.folder, shots, self.state)) as archive:
-            self.assertEqual(len(archive.namelist()), 8)
+            self.assertEqual(len(archive.namelist()), 5)
         report["frames"]["s02-start"]["verdict"] = "blocked"
         short.save(self.folder / "review.json", report)
         with self.assertRaisesRegex(ValueError, "s02-start"):
@@ -203,7 +241,7 @@ class Workflow(unittest.TestCase):
 
     def test_topic_scope_and_legacy(self):
         # The same stage name can have a different meaning in another topic.
-        self.shot.update(stage="foundation", frame="A makeup brush applies foundation.")
+        self.shot.update(stage="foundation", frame="A neutral label.")
         short.validate([self.shot], self.state)
         specialist = dict(self.state, topic="architecture")
         with self.assertRaisesRegex(ValueError, "unknown footprint"):
@@ -245,7 +283,7 @@ class Workflow(unittest.TestCase):
         self.shot["move"].update(coverage="multi-view", basis="Matched model renders")
         self.shot["camera"] = qa.camera(self.shot)
         short.validate([self.shot], self.state)
-        for line in ("Camera circles the house", "Pan 180 degrees", "Fly behind the house"):
+        for line in ("Camera circles the block", "Pan 180 degrees", "Fly behind the block"):
             self.shot["camera"] = line
             with self.assertRaisesRegex(ValueError, "camera"):
                 short.validate([self.shot], self.state)
@@ -266,24 +304,23 @@ class Workflow(unittest.TestCase):
         self.prompt.write_text(self.prompt.read_text() + "\n")
         with self.assertRaisesRegex(ValueError, "stale"):
             short.pack(self.folder, [self.shot], self.state)
-        for line in ("CAMERA: Orbit around house", "CAMERA: Locked.", "CAMERA: Locked.\nEND: Wrong"):
+        for line in ("CAMERA: Orbit around block", "CAMERA: Locked.", "CAMERA: Locked.\nEND: Wrong"):
             self.prompt.write_text(line)
             with self.assertRaisesRegex(ValueError, "ALERT"):
                 self.record_review()
 
     def test_end_review_and_board_revision(self):
         self.setup_export()
-        self.shot["transient_plan"] = "Cut before rain fades."
+        self.shot["transient_plan"] = "Cut before particles fades."
         self.shot["end_image"] = True
         with self.assertRaisesRegex(ValueError, "s01-end"):
             self.accept([self.shot])
         report = short.load(self.folder / "review.json")
         report["frames"]["s01-end"] = report["frames"]["s01-start"]
         short.save(self.folder / "review.json", report)
-        self.accept([self.shot])
         with self.assertRaisesRegex(ValueError, "identical"):
-            self.record_review()
-        self.shot["end"] = "Cup tips over."
+            self.accept([self.shot])
+        self.shot["end"] = "A turns."
         with self.assertRaisesRegex(ValueError, "stale"):
             short.pack(self.folder, [self.shot], self.state)
 
@@ -296,9 +333,8 @@ class Workflow(unittest.TestCase):
         self.assertNotEqual(one, two)
         with short.ZipFile(one) as archive:
             self.assertIsNone(archive.testzip())
-            self.assertEqual(set(archive.namelist()), {"START.md", "s01-start.png", "s01-motion.txt",
-                "typography/PT_Serif-Web-Bold.ttf", "typography/OFL.txt", "typography/preset.json"})
-            self.assertIn("5 s after editing", archive.read("START.md").decode())
+            self.assertEqual(set(archive.namelist()), {"START.md", "s01-start.png", "s01-motion.txt"})
+            self.assertIn("trim 1 s", archive.read("START.md").decode())
             self.assertEqual(archive.read("s01-motion.txt"), self.prompt.read_bytes())
 
     def test_no_false_handoff(self):
@@ -312,7 +348,7 @@ class Workflow(unittest.TestCase):
 
     def test_export_gates(self):
         self.setup_export()
-        for field, value in [("check_due", True), ("needs_review", ["s01"]), ("approved", {})]:
+        for field, value in [("story", {}), ("draft", {}), ("approved", {})]:
             with self.subTest(field), self.assertRaises(ValueError):
                 short.pack(self.folder, [self.shot], {**self.state, field: value})
         with self.assertRaises(ValueError):
@@ -330,7 +366,7 @@ class Workflow(unittest.TestCase):
                 if path.suffix in (".md", ".json"):
                     with self.subTest(path=path):
                         self.assertNotRegex(short.read(path), r"[\u0400-\u04ff]")
-        brief = self.shot["caption"]
+        brief = self.shot["captions"][0]["text"]
         self.assertRegex(brief, r"[\u0400-\u04ff]")
         other = self.folder.parent / "localized"
         short.new(other, brief, "ink")
@@ -340,7 +376,7 @@ class Workflow(unittest.TestCase):
         self.setup_export()
         self.record_review()
         with short.ZipFile(short.pack(self.folder, [self.shot], self.state)) as archive:
-            self.assertIn("Caption — " + brief, archive.read("START.md").decode())
+            self.assertNotIn(brief, archive.read("START.md").decode())
 
     def test_generation_modes(self):
         for mode, allowed in (("guided", set()), ("assisted", {"frame"}),
@@ -372,7 +408,7 @@ class Workflow(unittest.TestCase):
 
     def test_visual_severity(self):
         note = short.load(short.ROOT / "docs/review.json")["frames"]["s01-start"]
-        for invalid in ("x", "FAIL: three handles", {}, dict(note, verdict="blocked")):
+        for invalid in ("x", "FAIL: three dots", {}, dict(note, verdict="blocked")):
             with self.assertRaises(ValueError):
                 short.inspect_note(self.shot, "s01-start", self.state, invalid)
         for q, level in self.shot["checks"].items():
@@ -396,19 +432,18 @@ class Workflow(unittest.TestCase):
         data["answers"]["motion"]["answer"] = "no"
         short.save(path, data)
         with self.assertRaisesRegex(ValueError, "motion"):
-            short.direct(self.folder, [self.shot], self.state, "user", "yes")
+            self.board([self.shot])
 
     def test_stage_and_issues(self):
         self.setup_export()
-        for state in (dict(self.state, step="facts"), dict(self.state, issues=[{"status":"blocked"}]),
-                      dict(self.state, needs_review=["s1"])):
+        for state in (dict(self.state, story={}), dict(self.state, board={}), dict(self.state, draft={})):
             with self.assertRaises(ValueError):
                 short.review(self.folder, [self.shot], state)
 
     def test_stale_inputs(self):
         self.setup_export()
         self.record_review()
-        for name in ("facts.md", "style.json", "board.md", "creative.json", "concepts.md"):
+        for name in ("facts.md", "concepts.md"):
             path = self.folder / name
             original = path.read_text()
             path.write_text(original + "\n")
@@ -422,11 +457,13 @@ class Workflow(unittest.TestCase):
     def test_refs(self):
         def resolve():
             return qa.references(short.ROOT, self.folder, [self.shot])
-        self.assertIn("ceramic", resolve()["cup-01"]["description"])
+        self.shot.update(uses=["a"])
+        short.save(self.folder / "refs.json", {"a":dict(role="motion",description="A moves")})
+        self.assertIn("moves", resolve()["a"]["description"])
         self.shot.update(uses=["missing"], views={}, no_subject="Source lookup only")
         with self.assertRaisesRegex(ValueError, "UNKNOWN_REF"):
             resolve()
-        card = {"role": "geometry", "description": "Two window panes"}
+        card = {"role": "geometry", "description": "Two blue shapes"}
         short.save(self.folder / "refs.json", {"missing":card})
         with self.assertRaisesRegex(ValueError, "NO_REF"):
             resolve()
@@ -438,12 +475,12 @@ class Workflow(unittest.TestCase):
     def test_plan_checks(self):
         with self.assertRaisesRegex(ValueError, "Expected 30"):
             short.validate([self.shot], dict(self.state, duration=30))
-        for change in (dict(caption=""), dict(caption="A cup"), dict(risk="high"), dict(checks={})):
+        for change in (dict(captions=[{"from":0,"to":1,"text":""}]), dict(captions=[{"from":0,"to":1,"text":"ABC"}]), dict(risk="high"), dict(checks={})):
             with self.assertRaises(ValueError):
                 short.validate([dict(self.shot, **change)], self.state)
-        short.validate([dict(self.shot, caption="", silent=True)], self.state)
+        short.validate([dict(self.shot, captions=[])], self.state)
         with self.assertRaisesRegex(ValueError, "(?s)s01.*s02"):
-            short.validate([dict(self.shot, caption=""), dict(self.shot, id="s02", trim=40)], self.state)
+            short.validate([dict(self.shot, captions=None), dict(self.shot, id="s02", trim=40)], self.state)
 
     def test_continuity(self):
         self.setup_export()
@@ -456,8 +493,8 @@ class Workflow(unittest.TestCase):
     def test_wrong_motion(self):
         self.setup_export()
         good = self.prompt.read_text()
-        for text in (good.replace("Fresh fine rain", "Blue bricks"), good + "\nNEW: More rain",
-                     good + "\n" + self.shot["caption"], good.replace("END:", "WHEN:"), good + "\nOrbit the house."):
+        for text in (good.replace("Fresh fine particles", "Blue bricks"), good + "\nNEW: More particles",
+                     good + "\n" + self.shot["captions"][0]["text"], good.replace("END:", "WHEN:"), good + "\nOrbit the block."):
             self.prompt.write_text(text)
             with self.assertRaises(ValueError):
                 self.record_review()
@@ -496,107 +533,109 @@ class Workflow(unittest.TestCase):
             self.assertIn("24h change unavailable", line)
         self.assertFalse(usage.windows({"rateLimits":{"primary":{"usedPercent":None,"windowDurationMins":300}}}))
 
-    def vehicle(self):
-        # Synthetic files test the gate, not the appearance of generated cars.
+    def shape(self):
+        # Synthetic files test the gate, not the appearance of generated objects.
         self.setup_export()
-        refs = short.load(Path(__file__).parent / "tests/fixtures/vehicle.json")
-        refs["car"]["basis"] = "exact"
-        for name, view in refs["car"]["views"].items():
+        refs = short.load(Path(__file__).parent / "tests/fixtures/shape.json")
+        refs["shape"]["basis"] = "exact"
+        for name, view in refs["shape"]["views"].items():
             view.update(surfaces=[name], source="verified-model")
-        for view in refs["car"]["views"].values():
+        for view in refs["shape"]["views"].values():
             view.update(verdict="pass", seen="Test fixture inspected")
-        for name in ("car-sheet.png", "suspension-diagram.png"):
+        for name in ("a-sheet.png", "section.png"):
             Image.new("RGB", (300, 100)).save(self.folder / "media" / name)
-        shots = [dict(self.shot, id=f"s{i:02}", uses=["car"], views={"car":dict(complexity="complex", change="none", route=[dict(view=view, surfaces=[view])])})
+        shots = [dict(self.shot, id=f"s{i:02}", uses=["shape"], views={"shape":dict(complexity="complex", change="none", route=[dict(view=view, surfaces=[view])])})
                  for i, view in enumerate(("top", "side-section", "front"), 1)]
         short.save(self.folder / "refs.json", refs)
         return shots, refs
 
     def test_locked_cameras_still_need_all_views(self):
-        shots, refs = self.vehicle()
+        shots, refs = self.shape()
         for missing in ("front", "top", "side-section"):
             short.save(self.folder / "refs.json", refs)
             from copy import deepcopy
             broken = deepcopy(shots)
             for sh in broken:
-                if sh["views"]["car"]["route"][0]["view"] == missing:
+                if sh["views"]["shape"]["route"][0]["view"] == missing:
                     sh.pop("views")
             with self.assertRaisesRegex(ValueError, "MISSING_VIEW"):
-                short.direct(self.folder, broken, self.state, "user", "yes")
-        short.save(self.folder / "refs.json", {"car":{"role":"subject","description":"Blue car"}})
+                self.board(broken)
+        short.save(self.folder / "refs.json", {"shape":{"role":"subject","description":"Blue block"}})
         with self.assertRaisesRegex(ValueError, "MISSING_VIEW"):
-            short.direct(self.folder, shots, self.state, "user", "yes")
+            self.board(shots)
 
     def test_cutaway_and_missing_part(self):
-        shots, refs = self.vehicle()
-        section = refs["car"]["views"]["side-section"]
+        shots, refs = self.shape()
+        section = refs["shape"]["views"]["side-section"]
         for field in ("section", "evidence", "seen"):
             value = section.pop(field)
             short.save(self.folder / "refs.json", refs)
             with self.assertRaises(ValueError):
-                short.direct(self.folder, shots, self.state, "user", "yes")
+                self.board(shots)
             section[field] = value
-        refs["car"]["views"]["front"]["visible"].pop("mirrors")
+        refs["shape"]["views"]["front"]["visible"].pop("tabs")
         short.save(self.folder / "refs.json", refs)
         with self.assertRaisesRegex(ValueError, "PART_COVERAGE"):
-            short.direct(self.folder, shots, self.state, "user", "yes")
+            self.board(shots)
 
     def test_master_packet_and_stale_master(self):
-        shots, refs = self.vehicle()
-        short.direct(self.folder, shots, self.state, "user", "yes")
+        shots, refs = self.shape()
+        self.board(shots)
         top, side, front = [short.prepare(self.folder, shots, self.state, s["id"]+"-start") for s in shots]
         self.assertEqual(len(top["attach"]), 1)
         self.assertEqual(len(side["attach"]), 2)
-        self.assertNotIn("spring", front["compare"]["car"])
-        self.assertIn("spring", side["compare"]["car"])
-        self.assertIn("Two front tyre treads", front["identity"])
-        self.assertNotIn("Four equal wheels", front["identity"])
-        Image.new("RGB", (300,100), "red").save(self.folder / "media/car-sheet.png")
-        with self.assertRaisesRegex(ValueError, "stale"):
-            short.prepare(self.folder, shots, self.state, "s01-start")
+        self.assertNotIn("core", front["compare"]["shape"])
+        self.assertIn("core", side["compare"]["shape"])
+        self.assertIn("Two front arcs", front["identity"])
+        self.assertNotIn("Four equal rings", front["identity"])
+        Image.new("RGB", (300,100), "red").save(self.folder / "media/a-sheet.png")
+        old = self.state["prepared"]["s01-start"]
+        short.prepare(self.folder, shots, self.state, "s01-start")
+        self.assertNotEqual(old, self.state["prepared"]["s01-start"])
 
-    def test_front_mirror_defect_blocks_approval(self):
-        shots, refs = self.vehicle()
-        short.direct(self.folder, shots, self.state, "user", "yes")
+    def test_front_tab_defect_blocks_approval(self):
+        shots, refs = self.shape()
+        self.board(shots)
+        shutil.copy(self.folder / "media/s01-start-v02.png", self.folder / "media/s03-start-v02.png")
         def accept():
-            short.approve(self.folder, shots, self.state, "s03-start", "media/s01-start-v02.png", "user", "yes")
+            short.approve(self.folder, shots, self.state, "s03-start", "media/s03-start-v02.png", "user", "yes")
         with self.assertRaisesRegex(ValueError, "prepare"):
             accept()
         packet = short.prepare(self.folder, shots, self.state, "s03-start")
         answers = {q:dict(answer="yes", seen="Fixture OK") for q in packet["checks"]}
-        mirror = next(q for q in answers if "mirrors" in q)
-        answers[mirror] = dict(answer="no", seen="Right mirror missing")
+        tab = next(q for q in answers if "tabs" in q)
+        answers[tab] = dict(answer="no", seen="Right tab missing")
         note = dict(verdict="pass", reviewer="self", answers=answers)
-        short.save(self.folder / "review.json", {"frames":{"s03-start":note}})
-        with self.assertRaisesRegex(ValueError, "mirrors"):
+        self.stamp(shots, "s03-start", {"frames":{"s03-start":note}})
+        with self.assertRaisesRegex(ValueError, "tabs"):
             accept()
-        answers[mirror] = dict(answer="yes", seen="Both mirrors present")
-        short.save(self.folder / "review.json", {"frames":{"s03-start":note}})
+        answers[tab] = dict(answer="yes", seen="Both tabs present")
+        self.stamp(shots, "s03-start", {"frames":{"s03-start":note}})
         accept()
 
     def test_reuse_private_sheet_across_shots(self):
-        shots, refs = self.vehicle()
+        shots, refs = self.shape()
         path = short.ROOT / "library/private"
         path.mkdir()
-        for view in refs["car"]["views"].values():
-            view["path"] = "library/private/car-sheet.png"
+        for view in refs["shape"]["views"].values():
+            view["path"] = "library/private/a-sheet.png"
             if "evidence" in view:
-                view["evidence"] = "library/private/suspension-diagram.png"
-        for name in ("car-sheet.png", "suspension-diagram.png"):
+                view["evidence"] = "library/private/section.png"
+        for name in ("a-sheet.png", "section.png"):
             shutil.copy(self.folder / "media" / name, path / name)
-        short.save(path / "car.json", refs)
+        short.save(path / "shape.json", refs)
         short.save(self.folder / "refs.json", {})
-        short.direct(self.folder, shots, self.state, "user", "yes")
+        self.board(shots)
         report = short.load(self.folder / "review.json")
         for sh in shots:
             key = sh["id"] + "-start"
             packet = short.prepare(self.folder, shots, self.state, key)
-            self.assertIn("library/private/car-sheet.png", packet["attach"])
+            self.assertIn("library/private/a-sheet.png", packet["attach"])
             report["frames"][key] = dict(verdict="pass", reviewer="self", answers={
                 q: dict(answer="yes", seen="Test fixture") for q in packet["checks"]})
-            short.save(self.folder / "review.json", report)
-            short.approve(self.folder, shots, self.state, key, "media/s01-start-v02.png", "user", "yes")
-        self.state["step"] = "video"
+            self.stamp(shots, key, report)
+            short.approve(self.folder, shots, self.state, key, f"media/{key}-v02.png", "user", "yes")
+        self.fake_render(shots)
         short.review(self.folder, shots, self.state)
         with short.ZipFile(short.pack(self.folder, shots, self.state)) as archive:
             self.assertFalse(any("sheet" in name or "diagram" in name for name in archive.namelist()))
@@ -619,10 +658,10 @@ class Workflow(unittest.TestCase):
         cards, plan = self.turning_subject()
         plan.update(change="none", route=[])
         with self.assertRaisesRegex(ValueError, "MISSING_VIEW"):
-            short.direct(self.folder, [self.shot], self.state, "user", "yes")
+            self.board([self.shot])
         plan.update(complexity="simple", reason="Attempt to skip")
         with self.assertRaisesRegex(ValueError, "MASTER_REQUIRED"):
-            short.direct(self.folder, [self.shot], self.state, "user", "yes")
+            self.board([self.shot])
 
     def test_rotation_needs_intermediate_and_rear_evidence(self):
         cards, plan = self.turning_subject()
@@ -631,31 +670,31 @@ class Workflow(unittest.TestCase):
             original = point["view"]
             point["view"] = "a"
             with self.assertRaisesRegex(ValueError, "UNCOVERED_SURFACE"):
-                short.direct(self.folder, [self.shot], self.state, "user", "yes")
+                self.board([self.shot])
             point["view"] = original
         plan["route"].pop(1)
         with self.assertRaisesRegex(ValueError, "INCOMPLETE_ROUTE"):
-            short.direct(self.folder, [self.shot], self.state, "user", "yes")
+            self.board([self.shot])
 
     def test_uncertain_side_is_not_proof(self):
         cards, plan = self.turning_subject()
         cards["subject-01"]["views"]["c"]["source"] = "designed"
         short.save(self.folder / "refs.json", cards)
         with self.assertRaisesRegex(ValueError, "UNKNOWN_GEOMETRY"):
-            short.direct(self.folder, [self.shot], self.state, "user", "yes")
+            self.board([self.shot])
         cards["subject-01"]["basis"] = "original"
         short.save(self.folder / "refs.json", cards)
-        short.direct(self.folder, [self.shot], self.state, "user", "yes")
+        self.board([self.shot])
 
     def test_slot_specific_projection(self):
         self.turning_subject()
-        short.direct(self.folder, [self.shot], self.state, "user", "yes")
+        self.board([self.shot])
         first = short.prepare(self.folder, [self.shot], self.state, "s01-start")
         self.assertEqual(len(first["routes"]["subject-01"]), 3)
         self.assertNotIn("panel", first["compare"]["subject-01"])
         note = dict(verdict="pass", reviewer="self", answers={
             q: dict(answer="yes", seen="Test fixture") for q in first["checks"]})
-        short.save(self.folder / "review.json", {"frames":{"s01-start":note}})
+        self.stamp([self.shot], "s01-start", {"frames":{"s01-start":note}})
         short.approve(self.folder, [self.shot], self.state, "s01-start", "media/s01-start-v02.png", "user", "yes")
         last = short.prepare(self.folder, [self.shot], self.state, "s01-end")
         self.assertIn("panel", last["compare"]["subject-01"])
@@ -669,7 +708,7 @@ class Workflow(unittest.TestCase):
             for view in obj["views"].values():
                 view["visible"][key] = "A visible feature unique to this object"
         short.save(self.folder / "refs.json", cards)
-        short.direct(self.folder, [self.shot], self.state, "user", "yes")
+        self.board([self.shot])
         first = short.prepare(self.folder, [self.shot], self.state, "s01-start")
         for part in ("seam", "fastener", "joint"):
             self.assertTrue(any(part in question for question in first["checks"]))
@@ -693,13 +732,13 @@ class Workflow(unittest.TestCase):
         name = self.style["typography"]["file"]
         (short.ROOT / "styles/fonts/ink" / name).write_bytes(b"changed")
         with short.ZipFile(short.pack(self.folder, [self.shot], self.state)) as archive:
-            self.assertEqual(archive.read("typography/" + name), (self.folder / "typography" / name).read_bytes())
+            self.assertNotIn("typography/" + name, archive.namelist())
         (self.folder / "typography" / name).write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "Caption font changed"):
             short.pack(self.folder, [self.shot], self.state)
 
     def test_captionless_handoff(self):
-        self.shot.update(silent=True, caption="")
+        self.shot.update(captions=[])
         self.setup_export()
         self.record_review()
         with short.ZipFile(short.pack(self.folder, [self.shot], self.state)) as archive:

@@ -1,0 +1,63 @@
+{
+  "shape": {
+    "role": "subject",
+    "description": "Asymmetric block",
+    "parts": {
+      "body": "Blue block",
+      "tabs": "Two black ovals",
+      "dots": "Two white dots",
+      "rings": "Four equal rings",
+      "bar": "Inner bar",
+      "core": "Red internal core"
+    },
+    "views": {
+      "top": {
+        "kind": "exterior",
+        "path": "media/a-sheet.png",
+        "region": "top area",
+        "visible": {
+          "body": "Flat top",
+          "tabs": "Two ovals"
+        },
+        "hidden": {
+          "dots": "Occluded by body",
+          "rings": "Occluded by body",
+          "bar": "Occluded by body",
+          "core": "Occluded by body"
+        }
+      },
+      "side-section": {
+        "kind": "cutaway",
+        "path": "media/a-sheet.png",
+        "region": "side-section area",
+        "visible": {
+          "body": "Blue cut face",
+          "tabs": "One oval",
+          "rings": "Two circles",
+          "bar": "Thin bar",
+          "core": "Red core"
+        },
+        "hidden": {
+          "dots": "Occluded by body"
+        },
+        "section": "Through center",
+        "evidence": "media/section.png"
+      },
+      "front": {
+        "kind": "exterior",
+        "path": "media/a-sheet.png",
+        "region": "front area",
+        "visible": {
+          "body": "Front edge",
+          "tabs": "Two ovals",
+          "dots": "Two dots",
+          "rings": "Two front arcs"
+        },
+        "hidden": {
+          "bar": "Occluded by body",
+          "core": "Occluded by body"
+        }
+      }
+    }
+  }
+}

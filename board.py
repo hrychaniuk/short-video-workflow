@@ -1,0 +1,168 @@
+"""Validate the single episode shot list without a renderer."""
+from fractions import Fraction
+import re
+
+from PIL import ImageFont
+
+import quality as qa
+from quality import require
+import settings
+import typography
+from workflow import topics
+
+
+def time(value):
+    require(settings.number(value), "Expected finite seconds")
+    return Fraction(str(value))
+
+
+def frames(value, config):
+    count = time(value) * config["output"]["fps"]
+    # JSON decimals such as 1/30 may only be representable approximately.
+    require(round(count) > 0 and abs(count - round(count)) < Fraction(1, 10**8),
+            "on_screen must be positive and give whole frames")
+    return round(count)
+
+
+def playback(shot, original):
+    return shot.get("playback", [{"from": shot.get("trim", original["trim"]),
+                                  "to": original["seconds"], "rate": 1, "reverse": False}])
+
+
+def check_playback(shot, original, config):
+    spans = playback(shot, original)
+    require(isinstance(spans, list) and spans, "Expected playback segments")
+    total = 0
+    for span in spans:
+        a, b, rate = (time(span[key]) for key in ("from", "to", "rate"))
+        require(0 <= a < b <= original["seconds"] and rate > 0, "Invalid playback range or rate")
+        require(type(span["reverse"]) is bool, "Expected reverse flag")
+        if span["reverse"]:
+            require(original.get("reversible") is True, "Reverse requires verified reversible motion")
+        total += (b - a) / rate
+    require(abs(total - time(shot["on_screen"])) * config["output"]["fps"] < Fraction(1, 10**8),
+            "Playback duration must match on_screen")
+
+
+def caption_lines(text, font, preset):
+    lines = []
+    width = preset["box_px"][2]
+    for paragraph in text.split("\n"):
+        words = paragraph.split()
+        require(words, "Empty caption line")
+        line = ""
+        for word in words:
+            require(font.getlength(word) <= width, "Caption word exceeds box_px")
+            candidate = (line + " " + word).strip()
+            if font.getlength(candidate) > width:
+                lines.append(line)
+                line = word
+            else:
+                line = candidate
+        lines.append(line)
+    require(len(lines) <= preset["max_lines"], "Caption exceeds max_lines in box_px")
+    return lines
+
+
+def caption_font(folder, config):
+    preset = qa.read_json(folder, "style.json")["typography"]
+    settings.check_canvas(config, preset)
+    files, _ = typography.handoff(folder, preset)
+    return ImageFont.truetype(files[0][0], preset["size_px"]), preset
+
+
+def check_shot(shot, state, previous, originals, face):
+    config = state["config"]
+    name = shot["id"]
+    require(re.fullmatch(r"s[0-9]{2,}", name) and name not in originals, "Duplicate or invalid shot ID")
+    require(re.fullmatch(r"[a-z0-9][a-z0-9_-]*", shot["block"]), "Invalid block")
+    length = frames(shot["on_screen"], config)
+    require(shot.get("transition", "cut") in ("cut", "fade", "page-flip"), "Invalid transition")
+    require(isinstance(shot.get("overlays", []), list) and
+            all(isinstance(v, dict) for v in shot.get("overlays", [])), "Invalid overlays")
+    require(isinstance(shot["captions"], list), "Expected captions array")
+    last = 0
+    for caption in shot["captions"]:
+        a, b = time(caption["from"]), time(caption["to"])
+        require(last <= a < b <= time(shot["on_screen"]), "Caption range outside shot or overlapping")
+        last = b
+        text = caption["text"]
+        require(isinstance(text, str) and re.search(r"[А-Яа-яІіЇїЄєҐґ]", text)
+                and len(text.split()) <= config["captions"]["max_words"], "Invalid Ukrainian caption or word count")
+        if face:
+            caption_lines(text, *face)
+    topics.validate(shot, state)
+    kind = shot["kind"]
+    require(kind in ("graphic", "still", "clip"), "Invalid kind")
+    if kind == "graphic":
+        require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", shot["scene"]) and
+                isinstance(shot["props"], dict), "Invalid scene or props")
+        layers = shot.get("layers", [])
+        require(isinstance(layers, list) and all(isinstance(v, str) for v in layers), "Expected layer IDs")
+        return length
+    if "source" in shot:
+        original = originals.get(shot["source"])
+        require(kind == "clip" and original and original["kind"] == "clip" and "source" not in original,
+                "Expected an earlier original clip source")
+        check_playback(shot, original, config)
+        return length
+    require(qa.detail(shot["frame"]) and shot["light"] in ("day", "night"), "Invalid frame or light")
+    require(isinstance(shot["uses"], list) and all(isinstance(v, str) for v in shot["uses"]), "Invalid uses")
+    qa.questions(shot)
+    if kind == "still":
+        motion = shot["motion"]
+        require((motion.get("kind") if isinstance(motion, dict) else motion) in ("pan", "zoom", "push", "drift"),
+                "Expected slow pan or zoom motion")
+        require(not shot.get("end_image"), "Still requires a single frame")
+        return length
+    require(qa.detail(shot["reason"]), "Explain why Remotion alone cannot produce this clip")
+    require(shot.get("start", "cut") in ("cut", "continue"), "Invalid start")
+    if shot.get("start") == "continue":
+        require(previous and previous.get("kind") == "clip" and "source" not in previous
+                and not previous["map"]["D"].strip(), "Invalid continuation")
+    require(shot["seconds"] in state["lengths"], "Unsupported model duration")
+    require(0 <= time(shot["trim"]) < shot["seconds"], "Invalid trim")
+    check_playback(shot, shot, config)
+    require(shot["risk"] in ("low", "medium", "high"), "Invalid risk")
+    if shot["risk"] == "high":
+        require(qa.detail(shot.get("fallback")), "Missing fallback")
+    require(type(shot["end_image"]) is bool and (not shot["end_image"] or state["end_frame"]),
+            "Unsupported end frame")
+    require(qa.detail(shot["end"]), "Missing destination")
+    require(shot["camera"] == qa.camera(shot), "Inconsistent camera direction")
+    groups = shot["map"]
+    require(set(groups) == set("ABCD") and all(isinstance(x, str) for x in groups.values()),
+            "Expected strings for groups A-D")
+    require(any(groups[k].strip() for k in "BCD"), "Missing action")
+    if groups["D"].strip() and shot["end_image"]:
+        require(qa.detail(shot.get("transient_plan")), "Explain transient handling at the end")
+    return length
+
+
+def validate(shots, state, folder=None):
+    require(isinstance(shots, list) and shots, "Add shots to shots.json")
+    config = state["config"]
+    fps = config["output"]["fps"]
+    face = caption_font(folder, config) if folder and any(
+        isinstance(sh, dict) and sh.get("captions") for sh in shots) else None
+    originals, blocks, problems = {}, {}, []
+    previous = None
+    for index, shot in enumerate(shots):
+        name = shot.get("id", index + 1) if isinstance(shot, dict) else index + 1
+        try:
+            count = check_shot(shot, state, previous, originals, face)
+            block = shot["block"]
+            require(block not in blocks or previous["block"] == block, "Block must be contiguous")
+            blocks[block] = blocks.get(block, 0) + count
+            originals[name] = shot
+            previous = shot
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            problems.append(f"{name}: {error}")
+    require(not problems, "\n".join(problems))
+    low, high = config["duration"]["block"]
+    for key, count in blocks.items():
+        require(low * fps <= count <= high * fps, f"{key}: block duration must be {low} to {high} s")
+    total = sum(blocks.values())
+    if state.get("duration") is not None:
+        require(total == frames(state["duration"], config), f"Expected {state['duration']} s, got {total / fps:g} s")
+    return total / fps

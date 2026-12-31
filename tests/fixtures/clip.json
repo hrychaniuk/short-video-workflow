@@ -1,0 +1,42 @@
+{
+  "id": "s01",
+  "block": "a",
+  "kind": "clip",
+  "on_screen": 5,
+  "seconds": 6,
+  "trim": 1,
+  "reason": "Realistic surface changes",
+  "captions": [
+    {
+      "from": 0,
+      "to": 5,
+      "text": "Що змінилося?"
+    }
+  ],
+  "transition": "cut",
+  "overlays": [],
+  "start": "cut",
+  "frame": "One blue disc on a neutral field.",
+  "uses": [],
+  "views": {},
+  "no_subject": "No recurring identity",
+  "light": "day",
+  "camera": "Locked.",
+  "move": {
+    "kind": "locked"
+  },
+  "map": {
+    "A": "Background.",
+    "B": "",
+    "C": "",
+    "D": "Fresh fine particles enter at the top and exit at the bottom."
+  },
+  "end": "The disc remains visible.",
+  "end_image": false,
+  "risk": "low",
+  "checks": {
+    "Exactly one disc?": "critical",
+    "Is the field clear?": "major",
+    "Is the hatching even?": "cosmetic"
+  }
+}
