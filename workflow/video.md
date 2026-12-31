@@ -21,14 +21,10 @@ Preserve physical continuity as the framing changes.
 
 ## Handoff
 
-Compare the subjects and motion direction in each shot with its approved image. Open the actual file. Check vertical framing, absence of embedded captions, accuracy and composition. Use build as a starting point, then revise. Save each final English motion prompt separately in prompts/s01-video-v01.txt and similar files. Omit settings headers, captions and still image prompts. Store the relative path in shot["video_prompt"] in shots.json.
+Compare the subjects and motion direction in each shot with its approved image. Open the actual file. Check vertical framing, absence of embedded captions, accuracy and composition. Use build after inspection. Save each final English motion prompt separately in prompts/s01-video-v01.txt and similar files. Omit settings headers, captions and still image prompts. Store the relative path in shot["video_prompt"] in shots.json.
 
 Review the complete ordered sequence side by side, including first versus last and every shared boundary. Open each full file again. Check proportions, material changes, missing or premature parts, direction of forces, supported camera views and the exact CAMERA line against the board. Alert on contradictions and block affected shots. Recheck after any edit. Never package a failed sequence as separate shots.
 
-For a passing sequence, finish review.json at the episode root. Include a specific observation for each start and required end plus the cross-shot comparison. Use the active topic guide for specialist observation fields, including in mixed episodes. Example for one general shot:
+Use docs/review.json as the schema. Add a continuity verdict with reviewer and answers for identity, route and sequence. Record specific evidence. Take the motion prompt from the VIDEO section of build exactly, omitting settings and image instructions. If directions need revision, correct the underlying shot, revisit direct and recheck affected decisions.
 
-```json
-{"frames":{"s01-start":"One dry cup on the indoor sill. Closed glass separates it from the courtyard."},"continuity":"The cup stays left of the same latch. The locked view exposes no new surfaces."}
-```
-
-Run `python3 short.py review ID` only after inspecting the current files. Then run `python3 short.py pack ID`. Share the archive link and short upload instructions. Identify the start frame, optional end frame, duration and trim. Captions belong in the editor. If packing fails, identify missing assets and deliver completed shots separately. Verify the actual files before announcing completion.
+Run review, then pack. On failure keep the package blocked. Share the verified archive link, settings, trim and upload instructions with the usage summary. Captions belong in the editor. No account records, source photos or internal reviews in the bundle.

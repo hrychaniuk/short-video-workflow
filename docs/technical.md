@@ -1,93 +1,43 @@
-# Technical reference
+# Agent reference
 
-Python 3.10+ with the standard library. Run commands at the repository root. The chat follows AGENTS.md. Start a fresh session after changing project instructions if your agent caches them.
-
-## Commands
+Python 3.10+ and Pillow. Set up the environment once in a trusted checkout. Activate it in each shell or use the environment's interpreter directly. Keep technical content in English and chat and captions in Ukrainian.
 
 ```sh
-python3 short.py styles
-python3 short.py new rain-window "Why does a window fog up indoors? 24 seconds" --style ink
-python3 short.py context rain-window
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -r requirements.txt
+python3 -m unittest -q
 ```
 
-Skip new if the agent has already created the episode. After the storyboard is populated, run the following as needed.
+## Production actions
 
-```sh
-python3 short.py check rain-window
-python3 short.py build rain-window s01 --draft
-python3 short.py build rain-window s01
-python3 short.py review rain-window
-python3 short.py pack rain-window
+Pass user text as argument values, never shell source. Examples below show the order of actions. The agent writes each artifact from actual decisions and observations between commands. Do not copy example answers into a real assessment.
+
+1. Start with `python3 short.py new ID "Brief" --mode guided --genre explainer --style ink --model flow --duration 30`. Omit duration if there is no exact target. Genres are explainer, story, mood and experiment. Modes and prompts are defined in [AGENTS.md](../AGENTS.md). Use --video-style to override only the motion introduction, --topic for a specialist default. The episode snapshots style.json and the selected model's constraints. Model files under models/ are planning defaults. A null verified_on means availability must be checked before promising support.
+2. Use `python3 short.py status ID` to resume. Update step in state.json as you progress through facts, concepts, board, images, video or fix. Run `python3 short.py context ID` at each transition. Keep pending_action, target, check_due, needs_review and done current. Read older notes directly if the short context omits them. Record open problems in issues, for example `{"status":"blocked","shot":"s02","cause":"Missing elevation","next_action":"Use front crop"}`. Mark resolved after rechecking.
+3. Write facts.md, concepts.md, board.md and shots.json. Use [shot.json](shot.json) for each array entry, including checks and move. Use [motion.md](../workflow/motion.md) for camera types. Run `python3 short.py check ID`. Use `python3 short.py build ID s01 --draft` to preview a prompt before acceptance.
+4. Write creative.json following [creative.json](creative.json). All seven questions require a pass with specific observations. Run `python3 short.py direct ID --by user --words "Actual reply"` for guided or assisted, or --by agent with a rationale when autonomous. This records the plan and opens images. Any change to the brief, facts, concept, board, plan, creative review, relevant cards, style or production settings requires renewed review. A changed plan invalidates earlier frame decisions. Existing images may be rechecked and accepted without regenerating.
+5. Follow [usage.md](../workflow/usage.md) around every actual generator call. The host supplies a filtered reading on stdin. The local CLI cannot fetch account statistics, count hidden tokens or trigger a chat message. Follow [images.md](../workflow/images.md). Record exact requests and reference paths under prompts/. Write each inspected slot in review.json using [review.json](review.json). Keep the exact question keys. Use reviewer independent only for separate review. A self-review must be disclosed. Reviewer labels and user words are agent records, not independently authenticated signatures.
+6. After resolving any check_due or needs_review flag, run `python3 short.py approve ID s01-start media/s01-start-v01.png --by user --words "Actual reply"`. Guided mode requires the user's words. Assisted and autonomous allow --by agent with the reason. Retain old versions. A shared cut uses two slots pointing at the same accepted file. Reuse the original acceptance for the same decision. Reinspect a replacement before running approve again.
+7. Set step to video. Use `python3 short.py build ID s01` and save only the VIDEO body as prompts/s01-video-v01.txt. Set video_prompt in the shot to that relative path. This path alone may be added after the board decision. Keep the motion fields verbatim. Finish the sequence checks in review.json. Run `python3 short.py review ID` followed by `python3 short.py pack ID`. Share the verified ZIP from exports/ and a usage summary. Store corrected prompts in a new version. Never pack manually.
+
+## Reference lookup
+
+A shot's uses list names cards by stem under library/characters, library/objects or library/motion. An episode can add or override IDs in refs.json. Context prints only used descriptions and paths. Resolve unknown IDs before drawing.
+
+```json
+{
+  "hero": {"role":"subject","description":"One blue cup, handle on its right","path":"media/master.png","required":true},
+  "table": {"role":"subject","description":"Pale oak with a single dark knot"}
+}
 ```
 
-For a dry run, put the [example shot](shot.json) inside the empty JSON array in shots.json. The example tests formatting and has no verified story or approved image.
+Give each input one role. Geometry, pose, style and explicitly required entries need a local image. Text-only subject and motion cards may describe creative details. Approved private references can live in library/private/ or episode media/. A style profile's optional anchor follows the same paths. Paths starting library/ resolve from the repo root. Source references, usage.json and reviews stay out of the ZIP. Back up the ignored local files separately.
 
-- **context** prints shared instructions, the active stage and its inputs. The creator's original language is preserved in the brief.
-- **check** validates timing, trims, shot IDs, caption length, motion groups and continuation constraints. It does not inspect pixels.
-- **build** prints a suggested start image request and motion prompt. It requires approval records, a completed inspection and no outstanding review for the shot. The agent verifies visible details. End frames are separate edits of approved start frames.
-- **--draft** previews prompts before approval and labels them as drafts. It writes no files.
-- **check** requires documented coverage for moving cameras. See workflow/motion.md. Keep a single matching CAMERA line in each final prompt.
-- **review** records the agent's visual findings from review.json (workflow/video.md) against the current storyboard and file digests. Existing episodes also require this step before export. The CLI cannot see pixels or verify that evidence is true. Reinspect and update findings before recording a new review.
-- **pack** creates a versioned ZIP in exports/. Each shot needs a video_prompt path such as prompts/s01-video-v01.txt. All approved images must be local files under media/. The packer checks approval state, the presence of prompts and the file signatures of PNG, JPEG and WebP images. The agent must open each file to review its contents and geometry.
+## Topic checks
 
-## Topic selection
+Follow [topic selection](../workflow/topics/README.md). Set --topic architecture or a shot's topic when relevant. The context includes only the required sections of the [pinned documents](../workflow/topics/architecture/vendor/README.md). Preserve the general fields and add the [architecture evidence](../workflow/topics/architecture/guide.md). Never infer hidden geometry from a perspective image.
 
-The agent chooses a [topic](../workflow/topics/README.md) independently of style. The default is `general`. For example:
+## Earlier episodes
 
-```sh
-python3 short.py new pavilion "How the pavilion is assembled" --topic architecture --style gouache
-python3 short.py context pavilion
-```
-
-The episode default lives in state.json. A shot's optional `topic` overrides it. Context includes the selected guides once each. Check, build, review and pack apply the matching checks per shot. Unknown names fail validation. Older episodes without a topic retain the previous foundation check for shots marked with that stage. Re-record visual review after changing the topic or upgrading from a snapshot without a topic.
-
-### Offline architecture skills
-
-[Architecture](../workflow/topics/architecture/guide.md) maps four [pinned skills](../workflow/topics/architecture/vendor/README.md) to the production stages. Context checks the selected files against local SHA-256 digests before printing the required passages. No network, IDE extension or model provider is needed for this lookup. The agent must read the passages and inspect actual images. No image analysis runs inside the CLI.
-
-For architectural shots, use the guide's review.json example for each frame. General shots still use a string. Existing architecture reviews containing only strings must be redone before packing. The source files stay in the project and are excluded from episode ZIPs.
-
-## Styles
-
-The ink profile preserves the original v21 technique. The gouache profile is an alternative for testing. Copy [styles/ink.json](../styles/ink.json) to styles/NAME.json. Change id, image, day, night and video. Optionally set anchor to a versioned reference path relative to the repository root. The agent attaches actual images.
-
-By default, both prompts use the same profile. Override the video introduction with `--video-style NAME` as needed. Mixing techniques can cause visual drift. Choose motion recipes independently.
-
-Each new episode snapshots its settings in style.json. Library updates affect subsequent episodes only. To change an existing episode, agree on new settings and flag dependent shots for review.
-
-## Files
-
-```text
-AGENTS.md                       Conversation and approval rules
-CLAUDE.md                       Imports the same rules
-.claude/skills/short/           Optional Claude Code command
-workflow/                       Six stages, shared commands and motion map
-workflow/topics/                Optional subject guides and checks
-styles/                         Still image treatment, light and video introduction
-library/characters/             Character traits and reference views
-library/objects/                Prop structure and part counts
-library/motion/                 Motion recipes and validation status
-docs/                           Original prompt, research, example and reference
-episodes/ID/                    Created on demand
-  idea.md, facts.md             Original brief and fact sheet
-  concepts.md, board.md         Story selection and continuity
-  shots.json                    Shot data, captions and motion
-  state.json, style.json        Resume state and style snapshot
-  notes.md, attempts.md         Decisions, drawing proposal and attempts
-  prompts/                      Versioned requests and reference lists
-  media/                        Local source assets, excluded from Git
-  exports/                      Local bundles, excluded from Git
-```
-
-In state.json, step is one of facts, concepts, board, images, video or fix. pending_action records the expected response. target identifies a frame. check_due signals an outstanding inspection. done marks delivery. Example approved map: `{"s01-start":"media/s01-start-v02.png"}`. Example needs_review list: `["s02","s04"]`. Verify model and lengths before storyboarding. Defaults target Veo 3.1 Lite in Frames mode.
-
-Use prompts/s01-start-v02.md for still requests and prompts/s01-video-v03.txt for final motion prompts. Keep optional small previews in previews/. Back up media/ independently. Recreate empty directories on first write after cloning.
-
-## Maintenance
-
-```sh
-python3 -m unittest -v
-git grep -in rain
-```
-
-Record the hypothesis, conditions and outcome in the [change log](../CHANGELOG.md). Preserve the archived v21 source. Edit active instructions under workflow/ and styles under styles/. Use the three comparison scenes in the [research plan](research-v21.md).
+Leave completed episodes and ZIPs untouched. To revise an older episode without approvals, create a fresh ID and copy only the relevant brief, facts, concept, board, style and source assets. Map older camera text to verified move fields and convert risk descriptions into levels and fallbacks. Resolve references and plan checks. Repeat creative and visual review. Never invent authorizations from a legacy path.

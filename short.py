@@ -1,6 +1,8 @@
 """Local file workflow. No network, API keys or automatic approvals."""
 import argparse
-import hashlib
+import sys
+import quality as qa
+import usage
 import json
 import re
 from pathlib import Path
@@ -14,7 +16,7 @@ STEPS = {
     "concepts": (["idea.md", "facts.md"], "concepts.md"),
     "board": (["idea.md", "facts.md", "concepts.md", "style.json"], "board.md + shots.json"),
     "images": (["facts.md", "board.md", "shots.json", "style.json"], "prompts/ + media/"),
-    "video": (["board.md", "shots.json", "style.json"], "prompts/"),
+    "video": (["facts.md", "board.md", "shots.json", "style.json", "attempts.md"], "prompts/"),
     "fix": (["facts.md", "board.md", "shots.json", "style.json", "attempts.md"], "attempts.md"),
 }
 
@@ -41,7 +43,7 @@ def save(path, obj):
     path.write_text(json.dumps(obj, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
 
 
-def new(folder, idea, style, video_style=None, topic="general"):
+def new(folder, idea, style, video_style=None, topic="general", mode="guided", model="flow", duration=None, genre="explainer"):
     topics.resolve({"topic": topic})
     require(idea.strip(), "An idea is required")
     look = load(ROOT / "styles" / (slug(style) + ".json"))
@@ -49,13 +51,16 @@ def new(folder, idea, style, video_style=None, topic="general"):
     look.update(video=motion["video"], video_style=motion["id"])
     for key in ("image", "day", "night", "video"):
         require(look[key].strip(), f"Empty style field {key}")
+    profile = load(ROOT / "models" / (slug(model) + ".json"))
+    require(mode in qa.MODES and (duration is None or duration > 0), "Check mode and duration")
     folder.mkdir(parents=True, exist_ok=False)
     for directory in ("media", "prompts"):
         (folder / directory).mkdir()
     save(folder / "style.json", look)
     save(folder / "state.json", dict(step="facts", topic=topic, pending_action="Check the premise",
          target=None, check_due=False, approved={}, needs_review=[], done=False,
-         model="Google Flow / Veo 3.1 Lite", lengths=[4, 6, 8]))
+         model=profile["model"], lengths=profile["lengths"], end_frame=profile["end_frame"],
+         profile=model, mode=mode, genre=genre, duration=duration, approvals={}, issues=[]))
     save(folder / "shots.json", [])
     for key, body in {
         "idea": idea,
@@ -71,12 +76,19 @@ def new(folder, idea, style, video_style=None, topic="general"):
 def context(folder, state):
     step = "images" if state["check_due"] else state["step"]
     inputs, output = STEPS[step]
-    print(folder, read(folder / "state.json"))
+    print(folder, {key: state.get(key) for key in ("step", "mode", "genre", "topic", "model",
+          "duration", "lengths", "end_frame", "pending_action", "target", "approved", "needs_review", "issues")})
     if state["check_due"]:
         print("Inspect the image only. Do not generate.")
-    print(read(ROOT / "workflow/shared.md"), read(ROOT / f"workflow/{step}.md"))
+    print(read(ROOT / f"workflow/{step}.md"))
+    if step == "board":
+        print(read(ROOT / "workflow/motion.md"), read(ROOT / "workflow/map.md"))
+    if step in ("images", "video", "fix"):
+        print(read(ROOT / "workflow/map.md"))
+    if step == "images":
+        print(read(ROOT / "workflow/usage.md"))
     if step in ("board", "images", "video", "fix"):
-        print(read(ROOT / "workflow/motion.md"))
+        print("References", qa.references(ROOT, folder, load(folder / "shots.json"), strict=False))
     active = {topics.resolve(state)}
     active.update(topics.resolve(state, shot) for shot in load(folder / "shots.json"))
     for topic in sorted(active - {"general"}):
@@ -85,61 +97,72 @@ def context(folder, state):
         for excerpt in topics.MODULES[topic].excerpts(directory, step):
             print(excerpt)
     for name in ["notes.md", *inputs]:
-        print(f"\n--- {name} ---\n{read(folder / name)}")
+        body = read(folder / name)
+        if name == "notes.md":
+            body = body[-1600:]
+        print(f"\n--- {name} ---\n{body}")
     if step == "board":
         print("Sample shot:", read(ROOT / "docs/shot.json"))
     print("Write to", output, "and update state.json and notes.md.")
 
 
 def check_view(shot, camera):
-    if re.fullmatch(r"(?:locked|static|fixed)(?: camera)?[.]?", camera.strip(), re.I):
-        return
-    evidence = shot.get("view_evidence")
-    require(isinstance(evidence, dict) and evidence.get("camera") == camera
-            and evidence.get("coverage") in ("visible-only", "multi-view")
-            and isinstance(evidence.get("basis"), str) and evidence["basis"].strip(),
-            f"ALERT {shot['id']}: unverified camera path. Lock camera or document view coverage.")
-    if re.search(r"orbit|around|arc\b|360|reverse angle|rear view", camera, re.I):
-        require(evidence["coverage"] == "multi-view",
-                f"ALERT {shot['id']}: orbit needs matching views or a model. Use a locked detail.")
+    line = qa.camera(shot)
+    require(camera == line, f"{shot['id']}: camera must match move: {line}")
 
 
 def validate(shots, state):
     require(isinstance(shots, list) and shots, "Add shots to shots.json")
-    ids = set()
-    total = 0
-    for shot in shots:
-        name = shot["id"]
-        require(re.fullmatch(r"s[0-9]{2,}", name) and name not in ids, f"Shot ID: {name}")
-        require(shot["start"] in ("cut", "continue"), f"{name}: start")
-        if shot["start"] == "continue":
-            require(ids and not prev["map"]["D"].strip(), f"{name}: invalid continuation")
-        ids.add(name)
-        require(shot["seconds"] in state["lengths"], f"{name}: unsupported duration for this model")
-        require(0 <= shot["trim"] < shot["seconds"], f"{name}: invalid trim")
-        total += shot["seconds"] - shot["trim"]
-        require(len(shot["caption"].split()) <= 8, f"{name}: caption exceeds 8 words")
-        require(shot["light"] in ("day", "night"), f"{name}: invalid lighting")
-        require(type(shot["end_image"]) is bool and isinstance(shot["uses"], list), f"{name}: invalid fields")
-        for field in ("frame", "end", "camera", "risk", "role"):
-            require(shot[field].strip(), f"{name}: {field}")
-        topics.validate(shot, state)
-        check_view(shot, shot["camera"])
-        groups = shot["map"]
-        require(set(groups) == set("ABCD") and all(isinstance(x, str) for x in groups.values()),
-                f"{name}: expected strings for groups A–D")
-        require(any(groups[k].strip() for k in "BCD"), f"{name}: missing action")
-        if groups["D"].strip() and shot["end_image"]:
-            print(f"Warning — {name}: D may disappear before the end frame")
-        prev = shot
+    ids, problems, total = set(), [], 0
+    for index, shot in enumerate(shots):
+        name = shot.get("id", index + 1) if isinstance(shot, dict) else index + 1
+        try:
+            check_shot(shot, state, ids, shots[index - 1] if index else None)
+            ids.add(name)
+            total += shot["seconds"] - shot["trim"]
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            problems.append(f"{name}: {error}")
+    require(not problems, "\n".join(problems))
+    require(set(state["needs_review"]) <= ids, "Unknown shot in needs_review")
+    if state.get("duration") is not None:
+        require(total == state["duration"], f"Expected {state['duration']} s, got {total} s")
     return total
 
 
-def build(shot, style, state, draft=False):
+def check_shot(shot, state, ids, prev):
     name = shot["id"]
+    require(re.fullmatch(r"s[0-9]{2,}", name) and name not in ids, f"Shot ID: {name}")
+    require(shot["start"] in ("cut", "continue"), f"{name}: start")
+    if shot["start"] == "continue":
+        require(prev and not prev["map"]["D"].strip(), f"{name}: invalid continuation")
+    require(shot["seconds"] in state["lengths"], f"{name}: unsupported duration for this model")
+    require(0 <= shot["trim"] < shot["seconds"], f"{name}: invalid trim")
+    caption = shot["caption"]
+    require(isinstance(caption, str) and len(caption.split()) <= 8 and
+            (re.search(r"[\u0400-\u04ff]", caption) or (caption == "" and shot.get("silent") is True)),
+            f"{name}: expected Ukrainian caption up to eight words or explicit silent shot")
+    require(shot["risk"] in ("low", "medium", "high"), f"{name}: invalid risk")
+    if shot["risk"] == "high":
+        require(qa.detail(shot.get("fallback")), f"{name}: missing fallback")
+    qa.questions(shot)
+    if shot["end_image"]:
+        require(state.get("end_frame") is True, f"{name}: unsupported end frame")
+    require(shot["light"] in ("day", "night"), f"{name}: invalid lighting")
+    require(type(shot["end_image"]) is bool and isinstance(shot["uses"], list), f"{name}: invalid fields")
+    for field in ("frame", "end", "camera", "risk", "role"):
+        require(shot[field].strip(), f"{name}: {field}")
+    topics.validate(shot, state)
+    check_view(shot, shot["camera"])
     groups = shot["map"]
-    start = f"Vertical 9:16. {shot['frame']} No text, signatures or logos. " + style["image"]
-    start += " " + style[shot["light"]]
+    require(set(groups) == set("ABCD") and all(isinstance(x, str) for x in groups.values()),
+            f"{name}: expected strings for groups A–D")
+    require(any(groups[k].strip() for k in "BCD"), f"{name}: missing action")
+    if groups["D"].strip() and shot["end_image"]:
+        require(qa.detail(shot.get("transient_plan")), f"{name}: explain transient handling at the end")
+
+
+def motion_lines(shot, style):
+    groups = shot["map"]
     lines = [style["video"], "CAMERA: " + shot["camera"]]
     for key, label in zip("BCD", ("MOTION", "CHANGING", "NEW")):
         if groups[key].strip():
@@ -147,7 +170,15 @@ def build(shot, style, state, draft=False):
     lines.append("END: " + shot["end"])
     if shot.get("sound"):
         lines.append("SOUND: " + shot["sound"] + ", ambient only.")
-    lines.append("Everything else keeps its place, shape and count.")
+    lines.append("Preserve physical continuity as the framing changes.")
+    return lines
+
+
+def build(shot, style, state, draft=False, folder=None):
+    name = shot["id"]
+    start = f"Vertical 9:16. {shot['frame']} No text, signatures or logos. " + style["image"]
+    start += " " + style[shot["light"]]
+    lines = motion_lines(shot, style)
     settings = f"{state['model']} · 9:16 · {shot['seconds']} s"
     if shot["trim"]:
         settings += f" · trim start {shot['trim']} s"
@@ -157,7 +188,8 @@ def build(shot, style, state, draft=False):
                 f"{name}: review required")
         for slot in (["start", "end"] if shot["end_image"] else ["start"]):
             key = name + "-" + slot
-            require(state["approved"].get(key), f"Missing approval for {key}")
+            require(folder is not None, "Pass the episode folder to verify the accepted files")
+            verify_frame(folder, shot, key, state)
             refs.append(state["approved"][key])
     else:
         settings = "DRAFT · " + settings
@@ -177,82 +209,125 @@ def asset(folder, rel, directory, suffixes):
     return file
 
 
+def verify_plan(folder, shots, state):
+    choice = state.get("direction", {})
+    require(choice.get("sha256") == qa.plan_digest(ROOT, folder, shots, state),
+            "Missing or stale creative review. Recheck the plan.")
+    qa.decision(state, "board", choice["by"], choice["words"])
+
+
+def direct(folder, shots, state, actor, words):
+    validate(shots, state)
+    choice = qa.decision(state, "board", actor, words)
+    choice["sha256"] = qa.plan_digest(ROOT, folder, shots, state)
+    if choice["sha256"] != state.get("direction", {}).get("sha256"):
+        state.update(approvals={}, approved={})
+    state.update(direction=choice, step="images", done=False, pending_action="Prepare next frame")
+    state.pop("visual_review", None)
+    save(folder / "state.json", state)
+
+
+def slots(shot):
+    for role in (["start", "end"] if shot["end_image"] else ["start"]):
+        yield shot["id"] + "-" + role
+
+
+def inspect_note(shot, key, state, note):
+    qa.assess(note, qa.questions(shot), key)
+    module = topics.MODULES.get(topics.resolve(state, shot))
+    if module:
+        module.check_review(key, note)
+
+
+def approve(folder, shots, state, key, path, actor, words):
+    verify_plan(folder, shots, state)
+    shot = next((x for x in shots if key in slots(x)), None)
+    require(shot, f"Unknown frame {key}")
+    require(not state["check_due"] and shot["id"] not in state["needs_review"],
+            f"{key}: inspect and resolve outstanding flags first")
+    image = asset(folder, path, "media", tuple(qa.FORMATS))
+    qa.decode(image)
+    evidence = load(folder / "review.json")["frames"].get(key)
+    inspect_note(shot, key, state, evidence)
+    choice = qa.decision(state, "frame", actor, words)
+    choice.update(path=path, sha256=qa.digest(image.read_bytes()), plan=state["direction"]["sha256"],
+                  evidence=evidence)
+    state["approved"][key] = path
+    state["approvals"][key] = choice
+    state.pop("visual_review", None)
+    state["done"] = False
+    save(folder / "state.json", state)
+
+
+def verify_frame(folder, shot, key, state):
+    path = state["approved"].get(key)
+    choice = state.get("approvals", {}).get(key, {})
+    require(choice and choice["path"] == path and choice["plan"] == state["direction"]["sha256"],
+            f"{key}: missing or stale approval")
+    qa.decision(state, "frame", choice["by"], choice["words"])
+    image = asset(folder, path, "media", tuple(qa.FORMATS))
+    require(choice["sha256"] == qa.digest(image.read_bytes()), f"{key}: stale approval, file changed")
+    note = load(folder / "review.json")["frames"].get(key)
+    inspect_note(shot, key, state, note)
+    require(choice["evidence"] == note, f"{key}: inspection changed, reapprove")
+    return image
+
+
 def collect(folder, shots, state):
-    """Collect only approved local assets. Visual QA stays with the agent."""
     total = validate(shots, state)
+    require(state["step"] == "video", "Complete production before export")
     require(not state["check_due"] and not state["needs_review"], "Review frames first")
+    require(not any(x["status"] == "blocked" for x in state["issues"]), "Resolve blocked issues")
+    verify_plan(folder, shots, state)
+    style = load(folder / "style.json")
     files = []
     guide = [f"# {folder.name} · 9:16 · {total} s after editing", state["model"],
-             "Load the frames into the matching slots in the generator. Paste the English motion prompt.",
-             "After generation, trim the start as indicated and add captions in the editor."]
+             "Load the indicated frames and paste the English motion prompt. Trim and add captions in editing."]
     for shot in shots:
         name = shot["id"]
         guide.extend(["", f"## {name} · {shot['seconds']} s · trim {shot['trim']} s"])
-        for slot in (["start", "end"] if shot["end_image"] else ["start"]):
-            key = name + "-" + slot
-            ref = state["approved"].get(key)
-            require(ref, f"Missing approval for {key}")
-            image = asset(folder, ref, "media", (".png", ".jpg", ".jpeg", ".webp"))
-            with image.open("rb") as stream:
-                sig = stream.read(12)
-            kind = image.suffix.lower()
-            valid = {".png": sig.startswith(b"\x89PNG\r\n\x1a\n"),
-                     ".jpg": sig.startswith(b"\xff\xd8\xff"),
-                     ".jpeg": sig.startswith(b"\xff\xd8\xff"),
-                     ".webp": sig[:4] == b"RIFF" and sig[8:] == b"WEBP"}
-            require(valid[kind], f"Unknown format {ref}")
-            files.append((image, key + kind))
-            label = "Start" if slot == "start" else "End"
-            guide.append(f"- {label} — {key}{kind}")
+        seen = set()
+        for key in slots(shot):
+            image = verify_frame(folder, shot, key, state)
+            pixels = qa.decode(image)
+            require(pixels not in seen, f"{name}: identical start and end pixels")
+            seen.add(pixels)
+            filename = key + image.suffix.lower()
+            files.append((image, filename))
+            guide.append(f"- {key.split('-')[-1].title()} — {filename}")
         prompt = asset(folder, shot.get("video_prompt"), "prompts", (".txt",))
-        require(read(prompt).strip(), f"Empty prompt {name}")
-        cameras = re.findall(r"^[ \t]*CAMERA:[ \t]*(.*)$", read(prompt), re.I | re.M)
-        require([c.strip() for c in cameras] == [shot["camera"].strip()],
-                f"ALERT {name}: include exactly one CAMERA line matching the storyboard")
+        qa.compare_prompt(shot, read(prompt), "\n".join(motion_lines(shot, style)))
         files.append((prompt, name + "-motion.txt"))
         guide.extend([f"- Motion — {name}-motion.txt", f"- Caption — {shot['caption']}"])
     return files, guide
 
 
-def snapshot(shots, files, state):
-    return {"topic": topics.resolve(state), "shots": shots, "assets": {
-        key: [str(file.name), hashlib.sha256(file.read_bytes()).hexdigest()]
-        for file, key in files}}
+def snapshot(files, state):
+    return {"plan": state["direction"]["sha256"], "assets": {
+        key: [str(file.name), qa.digest(file.read_bytes())] for file, key in files}}
 
 
-def check_observations(shots, state, observations):
-    for shot in shots:
-        module = topics.MODULES.get(topics.resolve(state, shot))
-        for role in (["start", "end"] if shot["end_image"] else ["start"]):
-            slot = f"{shot['id']}-{role}"
-            note = observations.get(slot)
-            if module:
-                module.check_review(slot, note)
-            else:
-                require(isinstance(note, str) and note.strip(), f"Missing visual inspection for {slot}")
+def inspect_sequence(folder, shots, state):
+    report = load(folder / "review.json")
+    require(set(report["frames"]) == {k for shot in shots for k in slots(shot)},
+            "Review exactly the required frame slots")
+    qa.assess(report["continuity"], {"identity": "critical", "route": "critical",
+              "sequence": "major"}, "continuity")
+    return report
 
 
-def review(folder, shots, state, observations, continuity):
-    """Record the agent's visual inspection. Never infer quality from file metadata."""
+def review(folder, shots, state):
     files, _ = collect(folder, shots, state)
-    require(continuity.strip(), "Missing sequence comparison")
-    check_observations(shots, state, observations)
-    state["visual_review"] = dict(snapshot=snapshot(shots, files, state),
-                                  frames=observations, continuity=continuity)
+    report = inspect_sequence(folder, shots, state)
+    state["visual_review"] = dict(snapshot=snapshot(files, state), report=report)
     save(folder / "state.json", state)
 
 
 def pack(folder, shots, state):
     files, guide = collect(folder, shots, state)
-    require(state.get("visual_review", {}).get("snapshot") == snapshot(shots, files, state),
-            "ALERT: missing or stale visual review. Inspect all frames and run review.")
-    recorded = state["visual_review"]
-    check_observations(shots, state, recorded.get("frames", {}))
-    report = folder / "review.json"
-    if report.exists():
-        current = load(report)
-        require(all(current.get(k) == recorded.get(k) for k in ("frames", "continuity")),
-                "ALERT: review.json changed. Recheck before packing.")
+    recorded = state.get("visual_review", {})
+    require(recorded.get("snapshot") == snapshot(files, state), "Missing or stale visual review")
+    require(recorded["report"] == inspect_sequence(folder, shots, state), "review.json changed")
     output = folder / "exports"
     require(not output.is_symlink(), "Check folder exports")
     output.mkdir(exist_ok=True)
@@ -270,7 +345,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("styles")
-    for cmd in ("new", "context", "check", "build", "review", "pack"):
+    for cmd in ("new", "context", "check", "direct", "approve", "build", "review", "pack", "usage", "status"):
         p = sub.add_parser(cmd)
         p.add_argument("id", type=slug)
         if cmd == "new":
@@ -278,6 +353,21 @@ def main():
             p.add_argument("--style", default="ink")
             p.add_argument("--video-style")
             p.add_argument("--topic", choices=topics.CHOICES, default="general")
+            p.add_argument("--mode", choices=qa.MODES, default="guided")
+            p.add_argument("--genre", choices=["explainer", "story", "mood", "experiment"], default="explainer")
+            p.add_argument("--duration", type=int)
+            p.add_argument("--model", type=slug, default="flow")
+        if cmd == "approve":
+            p.add_argument("slot")
+            p.add_argument("path")
+        if cmd in ("direct", "approve"):
+            p.add_argument("--by", choices=["agent", "user"], required=True)
+            p.add_argument("--words", required=True)
+        if cmd == "usage":
+            p.add_argument("phase", nargs="?", choices=["before", "after", "summary"], default="summary")
+            p.add_argument("attempt", nargs="?")
+            p.add_argument("--tokens", type=int)
+            p.add_argument("--outcome", choices=["ok", "failed", "cancelled"], default="ok")
         if cmd == "build":
             p.add_argument("shot")
             p.add_argument("--draft", action="store_true")
@@ -289,17 +379,31 @@ def main():
     folder = ROOT / "episodes" / args.id
     require(not folder.is_symlink(), "Expected a regular episode directory")
     if args.command == "new":
-        new(folder, args.idea, args.style, args.video_style, args.topic)
+        new(folder, args.idea, args.style, args.video_style, args.topic, args.mode, args.model, args.duration, args.genre)
         print(folder)
         return
     state = load(folder / "state.json")
+    if args.command == "usage":
+        raw = {} if args.phase == "summary" else json.load(sys.stdin)
+        print(usage.track(folder, args.phase, args.attempt, raw, args.tokens, args.outcome))
+        return
+    if args.command == "status":
+        print({key: state.get(key) for key in ("step", "mode", "pending_action", "needs_review", "issues")})
+        return
     if args.command == "context":
         context(folder, state)
         return
     shots = load(folder / "shots.json")
+    if args.command != "check" and "approvals" not in state:
+        raise ValueError("Legacy episode. Preserve the original and follow docs/technical.md before exporting.")
+    if args.command == "direct":
+        direct(folder, shots, state, args.by, args.words)
+        return
+    if args.command == "approve":
+        approve(folder, shots, state, args.slot, args.path, args.by, args.words)
+        return
     if args.command == "review":
-        report = load(folder / "review.json")
-        review(folder, shots, state, report["frames"], report["continuity"])
+        review(folder, shots, state)
         print("Recorded visual review")
         return
     if args.command == "pack":
@@ -307,13 +411,16 @@ def main():
         return
     total = validate(shots, state)
     if args.command == "check":
+        qa.references(ROOT, folder, shots)
         print(f"{len(shots)} shots · edited duration {total} s · review {state['needs_review']}")
         if not 20 <= total <= 30:
             print("Outside the usual 20–30 second range. Check the brief.")
         return
     shot = next((s for s in shots if s["id"] == args.shot), None)
     require(shot, "Unknown shot")
-    print(build(shot, load(folder / "style.json"), state, args.draft))
+    if not args.draft:
+        verify_plan(folder, shots, state)
+    print(build(shot, load(folder / "style.json"), state, args.draft, folder))
 
 
 if __name__ == "__main__":

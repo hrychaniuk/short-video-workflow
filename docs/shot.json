@@ -1,7 +1,9 @@
 {
   "id": "s01",
   "role": "hook",
-  "uses": ["cup-01"],
+  "uses": [
+    "cup-01"
+  ],
   "seconds": 6,
   "trim": 1,
   "caption": "Чому чашка лишається сухою?",
@@ -18,5 +20,13 @@
   "end": "Rain continues outside. The cup remains dry.",
   "end_image": false,
   "sound": "Soft rain on the roof",
-  "risk": "low, one action outside the window"
+  "risk": "low",
+  "move": {
+    "kind": "locked"
+  },
+  "checks": {
+    "Is there exactly one dry cup?": "critical",
+    "Is the visible pane free of drawn rain?": "major",
+    "Is the hatching even?": "cosmetic"
+  }
 }

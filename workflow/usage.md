@@ -1,0 +1,9 @@
+# Each generation, including edits, retries and failures
+
+The host agent handles sampling and the chat message. The local script only records and compares readings. Run one generation at a time. Name each attempt once, e.g. s02-end-v03.
+
+1. Immediately before calling the generator, read the signed-in Codex host's get_usage_limits tool if available. Pass only the codex bucket's primary and secondary fields (usedPercent, windowDurationMins, resetsAt) as JSON on stdin to `python3 short.py usage ID before ATTEMPT`. Example input:
+   `{"rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1900000000}}}`
+2. Immediately after the call, even on failure, take a fresh reading and run `python3 short.py usage ID after ATTEMPT` with that JSON on stdin. Add --outcome failed or cancelled as appropriate. Add --tokens N only for a measured total returned specifically for this generation. Never convert percentages, credits or context length into tokens. Never access credentials, personal logs or other chats. Send {} when a reading is unavailable. Do not retry the generation because metering failed.
+3. In the next Ukrainian chat message, before another generation, report this attempt's ID, measured tokens or unavailable, account percentage-point change, remaining percentage and reset in local time for each available window. Immediately after an image-only response, give the report as a short progress update. Label the change as account-wide, potentially rounded, delayed or affected by other work. An unchanged reading means no visible change. A reset or missing baseline means unknown change. Only call a 1440-minute window daily. If no readings exist, say so and proceed. Never ask for manual readings.
+4. At handoff use `python3 short.py usage ID` to summarize attempts, measured-token coverage and the latest balance. Never sum account percentages. Keep usage.json private and out of the ZIP.

@@ -22,49 +22,53 @@ You receive approved vertical images, one English motion prompt per shot, timing
 
 Reply with a number, a sentence or “you decide.” The defaults are **about 24 seconds, 9:16 and ink on cream paper**. A single standalone clip defaults to 8 seconds.
 
+## Choose how much to direct
+
+| Say | When the chat pauses |
+|---|---|
+| “Take me through it” (Guided, default) | Facts, concept, board and individual frames. |
+| “Agree on the story and board, then take over” (Assisted) | Concept and board. |
+| “Do the whole thing without my input” (Autonomous) | Only when a specific path genuinely needs your intervention. |
+
+Delegating a single choice covers that decision only. “Prepare everything up to drawing” still stops before generation.
+
 ## How the conversation works
 
-The chat picks the next relevant step. You guide the story and decide which frames to keep.
+Before drawing, the chat tests whether the opening works, the story reads silently and motion has a destination. A mood piece can end with a change of feeling. An independent reviewer inspects the images when the host permits it. Otherwise the chat explicitly labels a self-review.
 
 ```mermaid
 flowchart TD
-    A(["Start a conversation"]) --> B{"What do you have?"}
-    B -->|No topic yet| C["One question or three ideas"]
-    B -->|A topic or a photo| D["Find a question for the viewer"]
-    C --> D
-    B -->|A specific idea| E
-    D --> E["Check facts, structure and motion"]
-    E --> F{"Does the evidence support the claim?"}
-    F -->|No| G["Explain the problem and refine the idea"]
-    G --> E
-    F -->|Yes| H["You approve the premise"]
-    H --> I{"Is the story settled?"}
-    I -->|No| J["Three stories and a recommendation"]
-    J --> K["Choose one or let the chat decide"]
-    I -->|Yes| L
-    K --> L["Plan actions, captions, timing and risks"]
-    L --> M{"Happy with the plan and style?"}
-    M -->|Revise| L
-    M -->|Yes| N["Prepare the next frame"]
-    N --> O{"Image generator available?"}
-    O -->|Yes| P["Generate one image"]
-    O -->|No| Q["Give prompt and references, wait for an image"]
-    P --> R["Inspect motion, story, facts and style"]
-    Q --> R
-    R --> S{"Keep this image?"}
-    S -->|Edit| T["Agree on one correction"]
-    T --> N
-    S -->|Yes| U{"More frames?"}
-    U -->|Yes| N
-    U -->|All ready| V["Match motion prompts to approved files"]
-    V --> W["Deliver frames, motion prompts and captions"]
-    W --> X(["Animate in Flow or another tool"])
-    X -.->|If the result needs work| Y["Bring the draft back for diagnosis"]
-    classDef user fill:#fff2cb,stroke:#9e6814,color:#332609
-    classDef result fill:#d7f5e6,stroke:#217354,color:#0b3728
-    class A,H,K,M,S user
-    class W,X result
+    A["Brief, mode, target length and style"] --> B{"Enough information?"}
+    B -->|No| C["One question or a delegated choice"]
+    C --> A
+    B -->|Yes| D["Check facts and select a story"]
+    D --> E["Plan references, timing and motion"]
+    E --> F{"Creative review passes?"}
+    F -->|Revise| E
+    F -->|Yes| G["Accept board according to mode"]
+    G --> H["Read current limits"]
+    H --> I["Generate one frame or edit"]
+    I --> J["Report usage for this attempt"]
+    J --> K{"Visual review and frame decision"}
+    K -->|Correct| H
+    K -->|Blocked| L["Save issue and work on independent shots"]
+    L -->|Resolved| H
+    K -->|Accepted| M{"More frames?"}
+    M -->|Yes| H
+    M -->|No| N["Check motion prompts and sequence"]
+    N --> O{"Files and decisions valid?"}
+    O -->|Revise| E
+    O -->|Yes| P["Frame bundle and usage summary"]
+    P --> Q["Animate in Flow or another generator"]
 ```
+
+## Usage after each generation
+
+After each attempt, including revisions, the chat compares available account readings. The numbers below illustrate the format.
+
+> Frame 2 · attempt 1. Five-hour usage went from 18% to 20% (+2 pp), 80% left. Weekly 67% left, no visible change. Exact tokens unavailable.
+
+Concurrent activity, rounding and delays affect account-wide changes. A reset invalidates the difference. Daily usage requires an actual 24-hour window. Tokens require a direct count for that generation. Missing telemetry never blocks work. History stays local.
 
 **Continuations.** A shot that continues an unfinished movement needs the actual last frame of the previous clip. The chat delivers the available shots and identifies the missing frame. Independent cuts can all be prepared before the first Flow generation.
 

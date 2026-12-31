@@ -9,3 +9,7 @@ media/
 *.mkv
 *.tmp
 exports/
+
+# Local production files, including prompts and usage history
+/episodes/
+/library/private/

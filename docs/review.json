@@ -1,0 +1,40 @@
+{
+  "frames": {
+    "s01-start": {
+      "reviewer": "self",
+      "verdict": "pass",
+      "answers": {
+        "Is there exactly one dry cup?": {
+          "answer": "yes",
+          "seen": "One cup sits inside on the sill."
+        },
+        "Is the visible pane free of drawn rain?": {
+          "answer": "yes",
+          "seen": "The closed pane and courtyard are still clear."
+        },
+        "Is the hatching even?": {
+          "answer": "yes",
+          "seen": "The hatch follows the cylinder."
+        }
+      }
+    }
+  },
+  "continuity": {
+    "reviewer": "self",
+    "verdict": "pass",
+    "answers": {
+      "identity": {
+        "answer": "yes",
+        "seen": "The same handle stays to the right."
+      },
+      "route": {
+        "answer": "yes",
+        "seen": "The fixed camera exposes no hidden geometry."
+      },
+      "sequence": {
+        "answer": "yes",
+        "seen": "One opening leaves space for the rain outside."
+      }
+    }
+  }
+}

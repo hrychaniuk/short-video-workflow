@@ -1,0 +1,34 @@
+{
+  "reviewer": "self",
+  "verdict": "pass",
+  "answers": {
+    "opening": {
+      "answer": "yes",
+      "seen": "A dry cup sits against a stormy courtyard."
+    },
+    "silent_read": {
+      "answer": "yes",
+      "seen": "The latch reveals the pane separating the two spaces."
+    },
+    "variety": {
+      "answer": "yes",
+      "seen": "One deliberate contrast between the room and the outdoors."
+    },
+    "motion": {
+      "answer": "yes",
+      "seen": "Rain crosses the entire courtyard behind the pane."
+    },
+    "necessity": {
+      "answer": "yes",
+      "seen": "This single shot carries both premise and reveal."
+    },
+    "surprise": {
+      "answer": "yes",
+      "seen": "The latch is easy to miss until the eye follows the sill."
+    },
+    "ending": {
+      "answer": "yes",
+      "seen": "The dry cup remains protected behind closed glass."
+    }
+  }
+}

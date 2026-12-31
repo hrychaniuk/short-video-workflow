@@ -27,20 +27,4 @@ Compare the actual image with the master, plan if applicable and preceding valid
 
 ## Review record
 
-For each architectural slot in review.json, replace the shared example's string with an object. Keep the shared continuity field. Example for a limited view with a supported composition:
-
-```json
-{
-  "frames": {
-    "s01-start": {
-      "reference": "East elevation E-02 revision B and master-v03.png",
-      "geometry": "Both eaves align with E-02. The near slope has two skylights above four glazing panels.",
-      "critique": "Vertical mullions stay straight. Shadows fall left consistently. Preserve the recessed entrance.",
-      "verdict": "pass"
-    }
-  },
-  "continuity": "The front view stays fixed. The undocumented rear remains outside the shot."
-}
-```
-
-Use actual reference names and observed details. Record a failed or uncertain result with verdict `blocked`. Immediately alert the creator, log the problem and recheck affected shots before changing that verdict. Only `pass` permits handoff. The CLI checks the record. Visual judgment remains the agent's responsibility.
+Keep the common verdict, reviewer and answers from docs/review.json. For every architectural frame add three fields inside its slot. Record the exact reference names in reference, the measured or counted matches in geometry and a specific visual assessment in critique. A failed or uncertain geometry check is blocked. Flag dependent shots and recheck them after corrections. The CLI checks the record. The reviewer checks the pixels.
