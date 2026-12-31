@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import json
 import re
+import settings
 
 
 def windows(raw):
@@ -74,10 +75,11 @@ def track(folder, phase, key, raw, tokens=None, outcome="ok", repair_of=None):
             repairs = [e for e in events.values() if e.get("repair_of") == repair_of]
             if any("after" not in e for e in repairs):
                 raise ValueError("Finish the pending correction before starting another")
-            if len(repairs) >= 2:
+            limit = settings.episode(folder)["config"]["corrections"]["max_per_item"]
+            if len(repairs) >= limit:
                 raise ValueError("Repair limit reached. Stop generation and propose an alternative.")
             events[key]["repair_of"] = repair_of
-            message = f"Correction {len(repairs) + 1}/2 for {repair_of}"
+            message = f"Correction {len(repairs) + 1}/{limit} for {repair_of}"
     elif phase == "after" and key in events and "after" not in events[key]:
         events[key].update(finished=now, after=windows(raw), tokens=tokens, outcome=outcome)
         message = report(events[key])

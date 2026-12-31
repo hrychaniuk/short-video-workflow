@@ -6,5 +6,5 @@ I make a cheap draft and tell you what is wrong. First name the source of the mi
 - Prompt: a thing was not named, or its direction or order is unclear.
 - Shot: chaos, too many movements in one shot. Remove some or split it.
 - Random variation: distinguish a failed external clip from a defective still. For a clip, identify a concrete change to test in the external generator. For a still, apply the correction loop in AGENTS.md.
-- Model limitation: two different fixes did not help. Offer a simpler shot that tells the same story.
+- Model limitation: the configured correction budget is exhausted. Offer a simpler shot that tells the same story.
 For a rejected still or master, perform the targeted edit immediately and inspect the result. For a revised external clip prompt, provide the complete updated prompt. Remember what we have tried and never offer the same fix twice.

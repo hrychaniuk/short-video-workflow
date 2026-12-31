@@ -1,0 +1,12 @@
+{
+  "schema": 2,
+  "output": {"width": 1080, "height": 1920, "fps": 30, "codec": "h264"},
+  "draft": {"scale": 0.5, "placeholder_label": "КЛІП"},
+  "safe_area": {"top": 0.15, "bottom": 0.35, "right": 0.18},
+  "captions": {"language": "uk", "max_words": 8},
+  "duration": {"default": 24, "single_clip": 8, "usual": [20, 30], "block": [8, 15]},
+  "images": {"min_width": 720},
+  "corrections": {"max_per_item": 2},
+  "audio": {"music_db": -18, "music_under_voice_db": -26, "clip_audio": false},
+  "defaults": {"mode": "assisted", "style": "ink", "model": "flow", "genre": "explainer", "topic": "general"}
+}

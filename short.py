@@ -2,6 +2,7 @@
 import argparse
 import sys
 import quality as qa
+import settings
 import usage
 import continuity
 import typography
@@ -46,7 +47,11 @@ def save(path, obj):
     path.write_text(json.dumps(obj, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
 
 
-def new(folder, idea, style, video_style=None, topic="general", mode="guided", model="flow", duration=None, genre="explainer"):
+def new(folder, idea, style=None, video_style=None, topic=None, mode=None, model=None,
+        duration=None, genre=None, overrides=None):
+    config, origins = settings.resolve(ROOT, overrides, style=style, topic=topic, mode=mode, model=model, genre=genre)
+    defaults = config["defaults"]
+    style, topic, mode, model, genre = (defaults[k] for k in ("style", "topic", "mode", "model", "genre"))
     topics.resolve({"topic": topic})
     require(idea.strip(), "An idea is required")
     look = load(ROOT / "styles" / (slug(style) + ".json"))
@@ -62,7 +67,7 @@ def new(folder, idea, style, video_style=None, topic="general", mode="guided", m
         (folder / directory).mkdir()
     typography.freeze(folder, look["typography"], assets)
     save(folder / "style.json", look)
-    save(folder / "state.json", dict(step="facts", topic=topic, pending_action="Check the premise",
+    save(folder / "state.json", dict(schema=config["schema"], config=config, origins=origins, step="facts", topic=topic, pending_action="Check the premise",
          target=None, check_due=False, approved={}, needs_review=[], done=False,
          model=profile["model"], lengths=profile["lengths"], end_frame=profile["end_frame"],
          profile=model, mode=mode, genre=genre, duration=duration, approvals={}, issues=[]))
@@ -147,9 +152,9 @@ def check_shot(shot, state, ids, prev):
     require(shot["seconds"] in state["lengths"], f"{name}: unsupported duration for this model")
     require(0 <= shot["trim"] < shot["seconds"], f"{name}: invalid trim")
     caption = shot["caption"]
-    require(isinstance(caption, str) and len(caption.split()) <= 8 and
+    require(isinstance(caption, str) and len(caption.split()) <= state["config"]["captions"]["max_words"] and
             (re.search(r"[\u0400-\u04ff]", caption) or (caption == "" and shot.get("silent") is True)),
-            f"{name}: expected Ukrainian caption up to eight words or explicit silent shot")
+            f"{name}: expected Ukrainian caption within the configured word limit or explicit silent shot")
     require(shot["risk"] in ("low", "medium", "high"), f"{name}: invalid risk")
     if shot["risk"] == "high":
         require(qa.detail(shot.get("fallback")), f"{name}: missing fallback")
@@ -185,12 +190,13 @@ def motion_lines(shot, style):
 
 def build(shot, style, state, draft=False, folder=None):
     name = shot["id"]
-    start = f"Vertical 9:16. {shot['frame']} No text, signatures or logos. " + style["image"]
+    ratio = settings.ratio(state["config"])
+    start = f"{ratio}. {shot['frame']} No text, signatures or logos. " + style["image"]
     start += " " + style[shot["light"]]
     lines = motion_lines(shot, style)
-    settings = f"{state['model']} · 9:16 · {shot['seconds']} s"
+    header = f"{state['model']} · {ratio} · {shot['seconds']} s"
     if shot["trim"]:
-        settings += f" · trim start {shot['trim']} s"
+        header += f" · trim start {shot['trim']} s"
     refs = []
     if not draft:
         require(not state["check_due"] and name not in state["needs_review"],
@@ -201,8 +207,8 @@ def build(shot, style, state, draft=False, folder=None):
             verify_frame(folder, shot, key, state)
             refs.append(state["approved"][key])
     else:
-        settings = "DRAFT · " + settings
-    return "\n".join([settings, *refs, "\nIMAGE", start, "\nVIDEO", *lines])
+        header = "DRAFT · " + header
+    return "\n".join([header, *refs, "\nIMAGE", start, "\nVIDEO", *lines])
 
 
 
@@ -279,7 +285,7 @@ def approve(folder, shots, state, key, path, actor, words):
         require(state.get("prepared", {}).get(key) == state["direction"]["sha256"],
                 f"{key}: prepare the reference packet first")
     image = asset(folder, path, "media", tuple(qa.FORMATS))
-    qa.decode(image)
+    qa.decode(image, config=state["config"])
     evidence = load(folder / "review.json")["frames"].get(key)
     inspect_note(shot, key, state, evidence)
     choice = qa.decision(state, "frame", actor, words)
@@ -315,7 +321,8 @@ def collect(folder, shots, state):
     verify_plan(folder, shots, state)
     style = load(folder / "style.json")
     files = []
-    guide = [f"# {folder.name} · 9:16 · {total} s after editing", state["model"],
+    ratio = settings.ratio(state["config"])
+    guide = [f"# {folder.name} · {ratio} · {total} s after editing", state["model"],
              "Load the indicated frames and paste the English motion prompt. Trim and add captions in editing."]
     for shot in shots:
         name = shot["id"]
@@ -323,7 +330,7 @@ def collect(folder, shots, state):
         seen = set()
         for key in slots(shot):
             image = verify_frame(folder, shot, key, state)
-            pixels = qa.decode(image)
+            pixels = qa.decode(image, config=state["config"])
             require(pixels not in seen, f"{name}: identical start and end pixels")
             seen.add(pixels)
             filename = key + image.suffix.lower()
@@ -334,6 +341,7 @@ def collect(folder, shots, state):
         files.append((prompt, name + "-motion.txt"))
         guide.extend([f"- Motion — {name}-motion.txt", f"- Caption — {shot['caption']}"])
     if any(shot["caption"] for shot in shots) and "typography" in style:
+        settings.check_canvas(state["config"], style["typography"])
         resources, hint = typography.handoff(folder, style["typography"])
         files.extend(resources)
         guide.insert(3, hint)
@@ -383,18 +391,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("styles")
-    for cmd in ("new", "context", "check", "direct", "prepare", "approve", "build", "review", "pack", "usage", "status"):
+    for cmd in ("new", "config", "context", "check", "direct", "prepare", "approve", "build", "review", "pack", "usage", "status"):
         p = sub.add_parser(cmd)
         p.add_argument("id", type=slug)
         if cmd == "new":
             p.add_argument("idea")
-            p.add_argument("--style", default="ink")
+            p.add_argument("--config", type=Path)
+            p.add_argument("--style")
             p.add_argument("--video-style")
-            p.add_argument("--topic", choices=topics.CHOICES, default="general")
-            p.add_argument("--mode", choices=qa.MODES, default="guided")
-            p.add_argument("--genre", choices=["explainer", "story", "mood", "experiment"], default="explainer")
+            p.add_argument("--topic", choices=topics.CHOICES)
+            p.add_argument("--mode", choices=qa.MODES)
+            p.add_argument("--genre", choices=["explainer", "story", "mood", "experiment"])
             p.add_argument("--duration", type=int)
-            p.add_argument("--model", type=slug, default="flow")
+            p.add_argument("--model", type=slug)
         if cmd in ("approve", "prepare"):
             p.add_argument("slot")
         if cmd == "approve":
@@ -419,10 +428,14 @@ def main():
     folder = ROOT / "episodes" / args.id
     require(not folder.is_symlink(), "Expected a regular episode directory")
     if args.command == "new":
-        new(folder, args.idea, args.style, args.video_style, args.topic, args.mode, args.model, args.duration, args.genre)
+        new(folder, args.idea, args.style, args.video_style, args.topic, args.mode, args.model, args.duration, args.genre,
+            load(args.config) if args.config else None)
         print(folder)
         return
-    state = load(folder / "state.json")
+    state = settings.episode(folder)
+    if args.command == "config":
+        print(*settings.describe(state), sep="\n")
+        return
     if args.command == "usage":
         raw = {} if args.phase == "summary" else json.load(sys.stdin)
         print(usage.track(folder, args.phase, args.attempt, raw, args.tokens, args.outcome, args.repair_of))
@@ -456,8 +469,9 @@ def main():
     if args.command == "check":
         qa.references(ROOT, folder, shots)
         print(f"{len(shots)} shots · edited duration {total} s · review {state['needs_review']}")
-        if not 20 <= total <= 30:
-            print("Outside the usual 20–30 second range. Check the brief.")
+        low, high = state["config"]["duration"]["usual"]
+        if not low <= total <= high:
+            print(f"Outside the usual {low}–{high} second range. Check the brief.")
         return
     shot = next((s for s in shots if s["id"] == args.shot), None)
     require(shot, "Unknown shot")

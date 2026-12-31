@@ -21,7 +21,7 @@ Preserve physical continuity as the framing changes.
 
 ## Handoff
 
-Compare the subjects and motion direction in each shot with its approved image. Open the actual file. Check vertical framing, absence of embedded captions, accuracy and composition. Use build after inspection. Save each final English motion prompt separately in prompts/s01-video-v01.txt and similar files. Omit settings headers, captions and still image prompts. Store the relative path in shot["video_prompt"] in shots.json.
+Compare the subjects and motion direction in each shot with its approved image. Open the actual file. Check configured framing, absence of embedded captions, accuracy and composition. Use build after inspection. Save each final English motion prompt separately in prompts/s01-video-v01.txt and similar files. Omit settings headers, captions and still image prompts. Store the relative path in shot["video_prompt"] in shots.json.
 
 Review the complete ordered sequence side by side, including first versus last and every shared boundary. Open each full file again. Check proportions, material changes, missing or premature parts, direction of forces, supported camera views and the exact CAMERA line against the board. Alert on contradictions and block affected shots. Recheck after any edit. Never package a failed sequence as separate shots.
 

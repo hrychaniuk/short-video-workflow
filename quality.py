@@ -1,6 +1,7 @@
 """Evidence and local asset checks shared by planning, approval and export."""
 import hashlib
 import continuity
+import settings
 import json
 import re
 from datetime import datetime, timezone
@@ -34,7 +35,7 @@ def local(base, name):
     return path
 
 
-def decode(path, frame=True):
+def decode(path, frame=True, config=None):
     try:
         from PIL import Image
     except ImportError as err:
@@ -45,7 +46,11 @@ def decode(path, frame=True):
             require(getattr(image, "n_frames", 1) == 1, f"Expected one still {path.name}")
             w, h = image.size
             if frame:
-                require(w >= 720 and abs(16*w - 9*h) <= 16, f"Expected 9:16 and width >=720 for {path.name}")
+                if config is None:
+                    config = settings.episode(path.parent.parent)["config"]
+                output, minimum = config["output"], config["images"]["min_width"]
+                require(w >= minimum and abs(output["height"] * w - output["width"] * h) <= output["height"],
+                        f"Expected {settings.ratio(config)} and width >={minimum} for {path.name}")
             image.verify()
         with Image.open(path) as image:
             image.load()

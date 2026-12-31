@@ -20,6 +20,7 @@ class Workflow(unittest.TestCase):
         self.shot = short.load(short.ROOT / "docs/shot.json")
         for folder in ("styles", "workflow", "docs", "models", "library"):
             shutil.copytree(short.ROOT / folder, root / folder)
+        shutil.copy(short.ROOT / "config.json", root)
         switch = patch.object(short, "ROOT", root)
         switch.start()
         self.addCleanup(switch.stop)
@@ -725,4 +726,40 @@ class Workflow(unittest.TestCase):
         usage.track(self.folder, "after", "s01-start-v02", {})
         self.assertFalse(short.load(self.folder / "state.json")["approved"])
         with self.assertRaisesRegex(ValueError, "user approval required"):
-            qa.decision(self.state, "frame", "agent", "Corrected the reported issue")
+            qa.decision(dict(self.state, mode="guided"), "frame", "agent", "Corrected the reported issue")
+
+    def test_frozen_config_and_sources(self):
+        import settings
+        target = self.folder.parent / "wide"
+        short.new(target, "A", mode="guided", overrides={
+            "output": {"width": 1920, "height": 1080}, "defaults": {"mode": "autonomous"},
+            "corrections": {"max_per_item": 0}})
+        short.save(short.ROOT / "config.json", {})
+        state = settings.episode(target)
+        self.assertEqual(state["mode"], "guided")
+        self.assertIn('defaults.mode = "guided"  [--mode]', list(settings.describe(state)))
+        self.assertEqual(state["origins"]["output.width"], "episode")
+        self.assertEqual(state["origins"]["output.fps"], "config.json")
+        self.assertIn("16:9", short.build(self.shot, self.style, state, True))
+        with self.assertRaisesRegex(ValueError, "Separate caption preset"):
+            settings.check_canvas(state["config"], self.style["typography"])
+        file = target / "media/wide.png"
+        Image.new("RGB", (1280, 720)).save(file)
+        self.assertTrue(qa.decode(file))
+        with self.assertRaisesRegex(ValueError, "Repair limit"):
+            usage.track(target, "before", "a2", {}, repair_of="a1")
+
+    def test_config_errors(self):
+        for value in ({"typo": 1}, {"output": {"fp": 1}}, {"output": {"fps": True}},
+                      {"duration": {"block": [5, 1]}}, {"safe_area": {"top": 1}}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                short.new(self.folder.parent / "bad", "A", overrides=value)
+
+    def test_legacy_episode_preserved(self):
+        import settings
+        path = self.folder / "state.json"
+        short.save(path, {"step": "facts"})
+        before = path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "Legacy episode"):
+            settings.episode(self.folder)
+        self.assertEqual(before, path.read_bytes())
