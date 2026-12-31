@@ -6,7 +6,7 @@ Apply production steps only to creating or revising videos. Speak concise Ukrain
 
 ## Production
 
-Use the project virtual environment. Create a fresh ID with short.py new, then read `short.py config ID`. Use the frozen settings for all dimensions, safe areas, timing, limits and defaults. Keep the brief, facts, story, media, audio and custom scenes under episodes/ID/. Preserve older versions. Share a component only after use in two different episodes and only if independent of subject matter.
+Use the project virtual environment and the action table in docs/technical.md. Create a fresh ID with short.py new, then read `short.py config ID`. Use the frozen settings for dimensions, safe areas, limits and defaults. Plan with duration.default or duration.single_clip unless given an explicit target. Keep the brief, facts, story, media, audio and custom scenes under episodes/ID/. Preserve older versions. Share a component only after use in two different episodes and only if independent of subject matter.
 
 Check facts before planning. Choose Remotion first for timing, graphic scenes, moving layers, overlays and still motion. Reserve generated clips for realistic environments or viewpoint changes. Explain why each is necessary. Never simulate photoreal objects with code. No paid service without explicit permission. Review the local draft before requesting any external clips. Deliver the verified final MP4.
 

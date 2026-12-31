@@ -1,39 +1,11 @@
 {
   "id": "s01",
-  "role": "hook",
-  "uses": [
-    "cup-01"
-  ],
-  "seconds": 6,
-  "trim": 1,
-  "caption": "Чому чашка лишається сухою?",
-  "start": "cut",
-  "light": "day",
-  "frame": "Medium side view. A single dry blue cup on an indoor sill, centered left. Closed window behind it, softly lit courtyard outside. Quiet space below.",
-  "camera": "Locked.",
-  "map": {
-    "A": "Cup, sill, closed window and courtyard.",
-    "B": "",
-    "C": "",
-    "D": "Fresh fine rain falls vertically under gravity across the courtyard beyond the glass, entering at the top and leaving at the bottom, continuously through the last frame."
-  },
-  "end": "Rain continues outside. The cup remains dry.",
-  "end_image": false,
-  "sound": "Soft rain on the roof",
-  "risk": "low",
-  "move": {
-    "kind": "locked"
-  },
-  "checks": {
-    "Is there exactly one dry cup?": "critical",
-    "Is the visible pane free of drawn rain?": "major",
-    "Is the hatching even?": "cosmetic"
-  },
-  "views": {
-    "cup-01": {
-      "complexity": "simple",
-      "change": "none",
-      "reason": "Single fixed projection of a plain silhouette, no unseen surfaces."
-    }
-  }
+  "block": "a",
+  "kind": "graphic",
+  "on_screen": 8,
+  "captions": [{"from": 0, "to": 4, "text": "Порівняймо значення"}],
+  "scene": "Compare",
+  "props": {"left": {"label": "A", "value": 40}, "right": {"label": "B", "value": 80}},
+  "overlays": [],
+  "transition": "cut"
 }
