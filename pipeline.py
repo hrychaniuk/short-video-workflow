@@ -83,7 +83,9 @@ def media_hash(folder, shot, state, cards, key):
     paths = {path: cards["@files"][path] for route in view.values() for v in route for path in v["files"]}
     refs = {k: cards[k] for k in shot["uses"] if k not in view}
     style = read_json(folder, "style.json")
-    end = [shot["end"], shot["map"], state["approvals"].get(shot["id"]+"-start", {}).get("sha256")] if key.endswith("-end") else None
+    end = None
+    if key.endswith("-end"):
+        end = [shot["end"], shot["map"], state["approvals"].get(shot["id"]+"-start", {}).get("sha256")]
     return fingerprint({k: shot.get(k) for k in fields}, view, paths, refs, cards.get("@style"),
                        style["image"], style[shot["light"]], state["config"]["output"], state["topic"], end)
 
@@ -120,6 +122,9 @@ def evidence(folder, shot, key, state, cards, version):
     note = read_json(folder, "review.json").get("clips" if clip else "frames", {}).get(key)
     require(note and all(note.get(k) == v for k, v in version.items()), f"{key}: missing or stale inspection")
     if clip:
+        sheet = state.get("sheets", {}).get(key, {})
+        require(sheet.get("sha256") == version["sha256"] and sheet.get("plan") == version["plan"]
+                and sheet.get("digest") == file_hash(folder, sheet["path"]), f"{key}: inspect the contact sheet")
         qa.assess(note, shot.get("clip_checks", {"identity": "critical", "motion": "critical"}), key)
     else:
         inspect_note(shot, key, cards.get("@masters", {}), note)
@@ -180,6 +185,8 @@ def review_slot(root, folder, shots, state, key, path, actor=None, words=None, r
 
 
 def scene_path(root, folder, name):
+    if name in ("LayerRig", "Label", "Arrow", "LineChart", "Counter"):
+        return qa.local(root, "remotion/components/Graphics.tsx")
     for base in (folder / "scenes", root / "remotion/components"):
         path = base / (name + ".tsx")
         if path.is_file() and not path.is_symlink() and path.stat().st_size:
@@ -205,7 +212,12 @@ def render_input(root, folder, shots, state, cards, target):
     for path in sorted((folder / "audio").glob("*")):
         if path.is_file():
             assets["audio/" + path.name] = file_hash(folder, "audio/" + path.name)
-    return fingerprint(target, state["config"], read_json(folder, "style.json"), cards, assets,
+    style = read_json(folder, "style.json")
+    if style.get("texture"):
+        assets["texture"] = file_hash(folder, style["texture"])
+    for path in sorted((root / "remotion").rglob("*.ts*")):
+        assets[str(path.relative_to(root))] = qa.digest(path.read_bytes())
+    return fingerprint(target, state["config"], style, cards, assets,
                        [state["board"][sh["id"]]["sha256"] for sh in shots])
 
 
@@ -214,6 +226,7 @@ def render_version(folder, state, target, inputs):
     record = state["renders"].get(target, {})
     require(name and record.get("path") == name and record.get("inputs") == inputs and
             record.get("sha256") == file_hash(folder, name), f"Missing or stale {target}")
+    require(qa.local(folder, name).stat().st_size, "Empty render")
     return record
 
 
@@ -259,6 +272,12 @@ def slot_action(folder, sh, key, state, cards):
     group = "clips" if clip else "frames"
     report = read_json(folder, "review.json") if (folder / "review.json").exists() else {}
     note = report.get(group, {}).get(key) or {}
+    if clip and note.get("verdict") != "blocked":
+        sheet = state.get("sheets", {}).get(key, {})
+        if (sheet.get("sha256") != version["sha256"] or sheet.get("plan") != version["plan"]
+                or not (folder / sheet["path"]).is_file()
+                or sheet["digest"] != file_hash(folder, sheet["path"])):
+            return "inspect_clip", "Run sheet before visual review", version
     if not all(note.get(k) == v for k, v in version.items()):
         return "inspect_" + kind, "Review this exact version", version
     try:

@@ -5,6 +5,7 @@ import quality as qa
 import settings
 import usage
 import pipeline
+import renderer
 from pipeline import slots, verify_frame, save
 from board import validate
 import typography
@@ -140,11 +141,16 @@ def motion_lines(shot, style):
 
 
 def build(shot, style, state, draft=False, folder=None):
-    name = shot["id"]
     ratio = settings.ratio(state["config"])
     start = f"{ratio}. {shot['frame']} No text, signatures or logos. " + style["image"]
     start += " " + style[shot["light"]]
     if shot["kind"] == "still":
+        if not draft:
+            require(folder is not None, "Episode folder required")
+            shots = load(folder / "shots.json")
+            cards = pipeline.verify_plan(ROOT, folder, shots, state)
+            require(shot in shots, "Shot differs from board")
+            verify_frame(folder, shot, shot["id"]+"-start", state, cards)
         return start
     lines = motion_lines(shot, style)
     header = f"{state['model']} · {ratio} · {shot['seconds']} s"
@@ -201,9 +207,10 @@ def collect(folder, shots, state):
              "Load the indicated frames and paste the English motion prompt."]
     for shot in shots:
         name = shot["id"]
-        if not pipeline.clip_slots([shot]) or pipeline.current(folder, name + "-clip") and not any(
-                r["path"] == pipeline.current(folder, name + "-clip")
-                for r in state["rejections"].get(name + "-clip", [])):
+        if not pipeline.clip_slots([shot]):
+            continue
+        pending = pipeline.slot_action(folder, shot, name + "-clip", state, cards)
+        if not pending or pending[0] != "make_clip":
             continue
         guide.extend(["", f"## {name} · {shot['seconds']} s · trim {shot['trim']} s"])
         for key in slots(shot):
@@ -262,7 +269,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("styles")
-    for cmd in ("new", "config", "context", "check", "next", "accept", "prepare", "approve", "reject", "build", "review", "pack", "usage", "status"):
+    for cmd in ("new", "config", "context", "check", "next", "accept", "prepare", "approve", "reject", "build", "draft", "final", "sheet", "review", "pack", "usage", "status"):
         p = sub.add_parser(cmd)
         p.add_argument("id", type=slug)
         if cmd == "new":
@@ -277,7 +284,7 @@ def main():
             p.add_argument("--model", type=slug)
         if cmd == "accept":
             p.add_argument("target", choices=["story", "board", "draft", "final"])
-        if cmd in ("approve", "prepare", "reject"):
+        if cmd in ("approve", "prepare", "reject", "sheet"):
             p.add_argument("slot")
         if cmd in ("approve", "reject"):
             p.add_argument("path")
@@ -340,6 +347,12 @@ def main():
     if args.command == "approve":
         approve(folder, shots, state, args.slot, args.path, args.by, args.words)
         return
+    if args.command in ("draft", "final"):
+        print(renderer.render(ROOT, folder, shots, state, args.command))
+        return
+    if args.command == "sheet":
+        print(renderer.sheet(ROOT, folder, shots, state, args.slot))
+        return
     if args.command == "review":
         review(folder, shots, state)
         print("Recorded visual review")
@@ -349,6 +362,7 @@ def main():
         return
     total = validate(shots, state, folder)
     if args.command == "check":
+        pipeline.plan_hashes(folder, shots, state)
         qa.references(ROOT, folder, shots)
         print(f"{len(shots)} shots · duration {total:g} s")
         low, high = state["config"]["duration"]["usual"]

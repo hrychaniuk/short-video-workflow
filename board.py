@@ -80,6 +80,11 @@ def check_shot(shot, state, previous, originals, face):
     require(shot.get("transition", "cut") in ("cut", "fade", "page-flip"), "Invalid transition")
     require(isinstance(shot.get("overlays", []), list) and
             all(isinstance(v, dict) for v in shot.get("overlays", [])), "Invalid overlays")
+    for overlay in shot.get("overlays", []):
+        require(overlay["scene"] in ("Label", "Arrow", "Counter", "LineChart", "Compare")
+                and isinstance(overlay["props"], dict), "Invalid overlay scene or props")
+        require(0 <= time(overlay.get("from",0)) < time(overlay.get("to",shot["on_screen"]))
+                <= time(shot["on_screen"]), "Invalid overlay timing")
     require(isinstance(shot["captions"], list), "Expected captions array")
     last = 0
     for caption in shot["captions"]:

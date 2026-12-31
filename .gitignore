@@ -13,3 +13,5 @@ exports/
 # Local production files, including prompts and usage history
 /episodes/
 /library/private/
+
+node_modules/
