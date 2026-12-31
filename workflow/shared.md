@@ -1,11 +1,6 @@
 # Drawing block
 
-Localize this short proposal into Ukrainian for the creator.
-
-- Drawing: shot and frame, e.g. 1-start, 1-end, 2-start. Number revisions, e.g. 1-start-2.
-- Method: new frame or edit.
-- Base: attached image name and purpose, or “none”.
-- Change: what changes and what stays. For a new frame, describe its contents in one line.
+Use the approval format in AGENTS.md. Show the image or sheet, the next action and its scope, the fixed features, any material risk and one decision. For edits name the one change. Keep file paths, versions and methods in notes.md.
 
 # Optional commands
 

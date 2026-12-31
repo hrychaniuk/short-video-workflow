@@ -1,0 +1,46 @@
+{
+  "subject-01": {
+    "role": "subject",
+    "basis": "exact",
+    "description": "Rigid asymmetric housing with a raised edge and a recessed panel",
+    "parts": {
+      "edge": "Continuous raised edge along the upper contour",
+      "panel": "One recessed panel on the rear face"
+    },
+    "views": {
+      "a": {
+        "path": "media/subject-sheet.png",
+        "region": "Left panel",
+        "source": "observed",
+        "kind": "exterior",
+        "surfaces": ["front"],
+        "visible": {"edge":"One narrow upper ridge"},
+        "hidden": {"panel":"Rear face occluded by the housing"},
+        "seen": "",
+        "verdict": "pending"
+      },
+      "b": {
+        "path": "media/subject-sheet.png",
+        "region": "Middle panel",
+        "source": "observed",
+        "kind": "exterior",
+        "surfaces": ["side"],
+        "visible": {"edge":"Ridge projects above the side profile"},
+        "hidden": {"panel":"Recess hidden behind the outer edge"},
+        "seen": "",
+        "verdict": "pending"
+      },
+      "c": {
+        "path": "media/subject-sheet.png",
+        "region": "Right panel",
+        "source": "observed",
+        "kind": "exterior",
+        "surfaces": ["rear"],
+        "visible": {"edge":"Raised upper ridge", "panel":"One central recessed panel"},
+        "hidden": {},
+        "seen": "",
+        "verdict": "pending"
+      }
+    }
+  }
+}

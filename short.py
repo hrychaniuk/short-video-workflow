@@ -3,6 +3,7 @@ import argparse
 import sys
 import quality as qa
 import usage
+import continuity
 import json
 import re
 from pathlib import Path
@@ -15,6 +16,7 @@ STEPS = {
     "facts": (["idea.md"], "facts.md"),
     "concepts": (["idea.md", "facts.md"], "concepts.md"),
     "board": (["idea.md", "facts.md", "concepts.md", "style.json"], "board.md + shots.json"),
+    "masters": (["facts.md", "board.md", "shots.json", "style.json"], "refs.json"),
     "images": (["facts.md", "board.md", "shots.json", "style.json"], "prompts/ + media/"),
     "video": (["facts.md", "board.md", "shots.json", "style.json", "attempts.md"], "prompts/"),
     "fix": (["facts.md", "board.md", "shots.json", "style.json", "attempts.md"], "attempts.md"),
@@ -85,16 +87,20 @@ def context(folder, state):
         print(read(ROOT / "workflow/motion.md"), read(ROOT / "workflow/map.md"))
     if step in ("images", "video", "fix"):
         print(read(ROOT / "workflow/map.md"))
-    if step == "images":
+    if step in ("masters", "images"):
         print(read(ROOT / "workflow/usage.md"))
-    if step in ("board", "images", "video", "fix"):
-        print("References", qa.references(ROOT, folder, load(folder / "shots.json"), strict=False))
+    if step in ("board", "masters", "images", "video", "fix"):
+        cards = qa.references(ROOT, folder, load(folder / "shots.json"), strict=False)
+        if step in ("images", "video"):
+            cards = {k: (v["description"] if isinstance(v, dict) and "views" in v else v)
+                     for k, v in cards.items()}
+        print("References", cards)
     active = {topics.resolve(state)}
     active.update(topics.resolve(state, shot) for shot in load(folder / "shots.json"))
     for topic in sorted(active - {"general"}):
         directory = ROOT / "workflow/topics" / topic
         print(read(directory / "guide.md"))
-        for excerpt in topics.MODULES[topic].excerpts(directory, step):
+        for excerpt in topics.MODULES[topic].excerpts(directory, "images" if step == "masters" else step):
             print(excerpt)
     for name in ["notes.md", *inputs]:
         body = read(folder / name)
@@ -211,17 +217,21 @@ def asset(folder, rel, directory, suffixes):
 
 def verify_plan(folder, shots, state):
     choice = state.get("direction", {})
-    require(choice.get("sha256") == qa.plan_digest(ROOT, folder, shots, state),
+    cards = qa.references(ROOT, folder, shots)
+    require(choice.get("sha256") == qa.plan_digest(ROOT, folder, shots, state, cards),
             "Missing or stale creative review. Recheck the plan.")
     qa.decision(state, "board", choice["by"], choice["words"])
+    require(state.get("masters", {}) == cards.get("@masters", {}), "Master selection changed")
 
 
 def direct(folder, shots, state, actor, words):
     validate(shots, state)
     choice = qa.decision(state, "board", actor, words)
-    choice["sha256"] = qa.plan_digest(ROOT, folder, shots, state)
+    cards = qa.references(ROOT, folder, shots)
+    choice["sha256"] = qa.plan_digest(ROOT, folder, shots, state, cards)
+    state["masters"] = cards.get("@masters", {})
     if choice["sha256"] != state.get("direction", {}).get("sha256"):
-        state.update(approvals={}, approved={})
+        state.update(approvals={}, approved={}, prepared={})
     state.update(direction=choice, step="images", done=False, pending_action="Prepare next frame")
     state.pop("visual_review", None)
     save(folder / "state.json", state)
@@ -232,8 +242,25 @@ def slots(shot):
         yield shot["id"] + "-" + role
 
 
+def prepare(folder, shots, state, key):
+    verify_plan(folder, shots, state)
+    shot = next((sh for sh in shots if key in slots(sh)), None)
+    require(shot, f"Unknown frame {key}")
+    require(not state["check_due"] and state["step"] == "images", "Finish inspection or plan first")
+    packet = continuity.frame_inputs(shot, state["masters"], key)
+    if key.endswith("-end"):
+        start = shot["id"] + "-start"
+        verify_frame(folder, shot, start, state)
+        packet["attach"].insert(0, state["approved"][start])
+    packet["checks"] = {**qa.questions(shot), **packet["checks"]}
+    state.setdefault("prepared", {})[key] = state["direction"]["sha256"]
+    save(folder / "state.json", state)
+    return packet
+
+
 def inspect_note(shot, key, state, note):
-    qa.assess(note, qa.questions(shot), key)
+    extra = continuity.frame_inputs(shot, state.get("masters", {}), key)["checks"]
+    qa.assess(note, {**qa.questions(shot), **extra}, key)
     module = topics.MODULES.get(topics.resolve(state, shot))
     if module:
         module.check_review(key, note)
@@ -245,6 +272,9 @@ def approve(folder, shots, state, key, path, actor, words):
     require(shot, f"Unknown frame {key}")
     require(not state["check_due"] and shot["id"] not in state["needs_review"],
             f"{key}: inspect and resolve outstanding flags first")
+    if shot["id"] in state["masters"]:
+        require(state.get("prepared", {}).get(key) == state["direction"]["sha256"],
+                f"{key}: prepare the reference packet first")
     image = asset(folder, path, "media", tuple(qa.FORMATS))
     qa.decode(image)
     evidence = load(folder / "review.json")["frames"].get(key)
@@ -252,6 +282,7 @@ def approve(folder, shots, state, key, path, actor, words):
     choice = qa.decision(state, "frame", actor, words)
     choice.update(path=path, sha256=qa.digest(image.read_bytes()), plan=state["direction"]["sha256"],
                   evidence=evidence)
+    state.get("prepared", {}).pop(key, None)
     state["approved"][key] = path
     state["approvals"][key] = choice
     state.pop("visual_review", None)
@@ -345,7 +376,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("styles")
-    for cmd in ("new", "context", "check", "direct", "approve", "build", "review", "pack", "usage", "status"):
+    for cmd in ("new", "context", "check", "direct", "prepare", "approve", "build", "review", "pack", "usage", "status"):
         p = sub.add_parser(cmd)
         p.add_argument("id", type=slug)
         if cmd == "new":
@@ -357,8 +388,9 @@ def main():
             p.add_argument("--genre", choices=["explainer", "story", "mood", "experiment"], default="explainer")
             p.add_argument("--duration", type=int)
             p.add_argument("--model", type=slug, default="flow")
-        if cmd == "approve":
+        if cmd in ("approve", "prepare"):
             p.add_argument("slot")
+        if cmd == "approve":
             p.add_argument("path")
         if cmd in ("direct", "approve"):
             p.add_argument("--by", choices=["agent", "user"], required=True)
@@ -398,6 +430,9 @@ def main():
         raise ValueError("Legacy episode. Preserve the original and follow docs/technical.md before exporting.")
     if args.command == "direct":
         direct(folder, shots, state, args.by, args.words)
+        return
+    if args.command == "prepare":
+        print(json.dumps(prepare(folder, shots, state, args.slot), indent=2))
         return
     if args.command == "approve":
         approve(folder, shots, state, args.slot, args.path, args.by, args.words)

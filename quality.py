@@ -1,5 +1,6 @@
 """Evidence and local asset checks shared by planning, approval and export."""
 import hashlib
+import continuity
 import json
 import re
 from datetime import datetime, timezone
@@ -64,6 +65,10 @@ def references(root, folder, shots, strict=True):
         cards = [p for kind in ("objects", "characters", "motion")
                  if (p := root / "library" / kind / (key + ".md")).is_file()]
         item = records.get(key)
+        private = root / "library/private" / (key + ".json")
+        if item is None and private.is_file():
+            saved = local(root / "library/private", private.name)
+            item = json.loads(saved.read_text(encoding="utf8"))[key]
         if item is None and len(cards) == 1:
             card = local(root / "library", str(cards[0].relative_to(root / "library")))
             item = {"description": card.read_text(encoding="utf8"), "role": "motion"
@@ -76,20 +81,31 @@ def references(root, folder, shots, strict=True):
         result[key] = dict(item)
     if style.get("anchor"):
         result["@style"] = dict(role="style", path=style["anchor"])
+    inspected = {}
+
+    def inspect_file(name):
+        require(isinstance(name, str) and name.startswith(("media/", "library/")), f"Bad reference path {name}")
+        if name not in inspected:
+            path = local(root if name.startswith("library/") else folder, name)
+            decode(path, frame=False)
+            inspected[name] = digest(path.read_bytes())
+        return inspected[name]
+
+    if not strict:
+        return result
     for key, item in result.items():
         if not isinstance(item, dict):
             continue
         name = item.get("path")
         if name:
-            base = root if name.startswith("library/") else folder
-            require(name.startswith(("media/", "library/")), f"Bad reference path {name}")
-            path = local(base, name)
-            if strict:
-                decode(path, frame=False)
-            item["sha256"] = digest(path.read_bytes())
-        else:
+            item["sha256"] = inspect_file(name)
+        elif not (item["role"] == "subject" and item.get("views")):
             require(not item.get("required") and item["role"] not in ("geometry", "pose", "style"),
                     f"NO_REF {key}")
+    masters = continuity.resolve(shots, result, inspect_file)
+    if masters:
+        result["@masters"] = masters
+        result["@files"] = inspected
     return result
 
 
@@ -137,7 +153,7 @@ def decision(state, stage, actor, words):
     return dict(by=actor, words=words, mode=mode, at=datetime.now(timezone.utc).isoformat())
 
 
-def plan_digest(root, folder, shots, state):
+def plan_digest(root, folder, shots, state, cards=None):
     files = {}
     for name in ("idea.md", "facts.md", "concepts.md", "board.md", "style.json", "creative.json"):
         body = local(folder, name).read_bytes()
@@ -151,7 +167,7 @@ def plan_digest(root, folder, shots, state):
     assess(creative, {k: "major" for k in CREATIVE}, "creative")
     config = {k: state.get(k) for k in ("mode", "topic", "model", "lengths", "duration", "end_frame", "genre")}
     content = [{k: v for k, v in shot.items() if k != "video_prompt"} for shot in shots]
-    payload = [config, files, content, references(root, folder, shots)]
+    payload = [config, files, content, references(root, folder, shots) if cards is None else cards]
     return digest(json.dumps(payload, sort_keys=True).encode())
 
 

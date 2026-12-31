@@ -28,5 +28,12 @@
     "Is there exactly one dry cup?": "critical",
     "Is the visible pane free of drawn rain?": "major",
     "Is the hatching even?": "cosmetic"
+  },
+  "views": {
+    "cup-01": {
+      "complexity": "simple",
+      "change": "none",
+      "reason": "Single fixed projection of a plain silhouette, no unseen surfaces."
+    }
   }
 }

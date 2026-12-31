@@ -45,16 +45,21 @@ flowchart TD
     D --> E["Plan references, timing and motion"]
     E --> F{"Creative review passes?"}
     F -->|Revise| E
-    F -->|Yes| G["Accept board according to mode"]
-    G --> H["Read current limits"]
+    F -->|Yes| R["Classify all subjects and trace visible surfaces"]
+    R --> S{"All required views reviewed?"}
+    S -->|Missing| T["Reuse or prepare only missing masters"]
+    T --> S
+    S -->|Ready| G["Lock board and masters according to mode"]
+    G --> U["Prepare exact references and checks for this frame"]
+    U --> H["Read current limits"]
     H --> I["Generate one frame or edit"]
     I --> J["Report usage for this attempt"]
     J --> K{"Visual review and frame decision"}
-    K -->|Correct| H
+    K -->|Correct| U
     K -->|Blocked| L["Save issue and work on independent shots"]
     L -->|Resolved| H
     K -->|Accepted| M{"More frames?"}
-    M -->|Yes| H
+    M -->|Yes| U
     M -->|No| N["Check motion prompts and sequence"]
     N --> O{"Files and decisions valid?"}
     O -->|Revise| E
@@ -72,42 +77,15 @@ Concurrent activity, rounding and delays affect account-wide changes. A reset in
 
 **Continuations.** A shot that continues an unfinished movement needs the actual last frame of the previous clip. The chat delivers the available shots and identifies the missing frame. Independent cuts can all be prepared before the first Flow generation.
 
-## Example conversation, translated
+## Before the first scene
 
-> **You** · I want to make a video, but I have no topic yet.
->
-> **Chat** · What should we show? Name a topic, send a photo or ask me to suggest ideas.
->
-> **You** · Something about light.
->
-> **Chat** · 1. How can a tiny figure cast a giant shadow? 2. Why does a spoon look bent in water? 3. Why does a football player have a second shadow? I’d choose the first because the scale difference is clear without sound. Which do you prefer?
->
-> **You** · The first. Use a paper rabbit. You choose the story.
->
-> **Chat** · With a small fixed light source and a fixed wall, the shadow grows as the rabbit moves closer to the light. The rabbit stays the same size. [How shadows form](https://www.scienceworld.ca/resource/light-and-shadows/) · [What determines shadow size](https://www.pa.uky.edu/sciworks/courses/light/sh3.htm). Shall we present this as a trick with a reveal?
->
-> **You** · Yes, and keep hands out of frame.
->
-> **Chat** · Four 6-second shots. Vertical, ink on cream paper. The rabbit stands on a sliding base.
+For each complex or recurring subject, the chat identifies its defining features, connections and proportions. It tracks the surfaces revealed by moving the object, moving the camera or cutting to another view. This applies even to one shot.
 
-| Shot | What the viewer sees | Caption in translation |
-|---|---|---|
-| 1 | A giant shadow of two ears. The camera reveals a tiny figure. | Where did that giant come from? |
-| 2 | Side view of the stationary lamp and wall. The base slides toward the wall. The shadow shrinks. | Same rabbit. Smaller shadow. |
-| 3 | Same angle. The rabbit approaches the lamp and the shadow grows. | Closer to the light, bigger shadow. |
-| 4 | Back to the opening view. The rabbit slides out of the beam. | Distance was the trick. |
+> 🎯 The turn reveals the reverse side.<br>
+> ⚠️ The supplied photo only shows the front.<br>
+> 👉 Limit the turn or add a rear view?
 
-> **Chat** · First frame. Two long ears cast a huge shadow on the wall. A small paper rabbit sits near the lower edge of the action area. No hands or text. Shall I draw it?
->
-> **You** · Yes.
->
-> *The chat displays and checks the actual image here.*
->
-> **You** · Shorten the ears. Keep everything else.
->
-> **Chat** · I’ll shorten both ears and adjust the shadow to match. The lighting, angle and base size will stay the same. Does that work?
-
-This example illustrates the conversation and storyboard. If the generator gets the relationship between distance and shadow size wrong, cut between two approved positions.
+One inspected sheet may cover multiple angles. A surface that will remain hidden needs no separate image.
 
 ## Direct the work in plain language
 

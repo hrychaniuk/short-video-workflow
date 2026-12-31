@@ -146,6 +146,7 @@ class Workflow(unittest.TestCase):
             "facts": {"drawing-qa", "visualization-rendering"},
             "concepts": {"visualization-rendering"},
             "board": {"drawing-qa", "visualization-rendering", "render-prompt"},
+            "masters": {"visualization-rendering", "render-prompt", "render-critique-before-client"},
             "images": {"visualization-rendering", "render-prompt", "render-critique-before-client"},
             "video": {"visualization-rendering", "render-critique-before-client"},
             "fix": {"drawing-qa", "visualization-rendering", "render-prompt",
@@ -179,7 +180,7 @@ class Workflow(unittest.TestCase):
 
     def test_mixed_architecture_review(self):
         self.setup_export()
-        shots = [self.shot, dict(self.shot, id="s02", topic="architecture")]
+        shots = [self.shot, dict(self.shot, id="s02", topic="architecture", uses=[], views={}, no_subject="Standalone structure")]
         report = short.load(self.folder / "review.json")
         frame = report["frames"]["s01-start"]
         note = dict(frame, reference="Elevation A", geometry="Two roof windows match",
@@ -420,7 +421,7 @@ class Workflow(unittest.TestCase):
         def resolve():
             return qa.references(short.ROOT, self.folder, [self.shot])
         self.assertIn("ceramic", resolve()["cup-01"]["description"])
-        self.shot["uses"] = ["missing"]
+        self.shot.update(uses=["missing"], views={}, no_subject="Source lookup only")
         with self.assertRaisesRegex(ValueError, "UNKNOWN_REF"):
             resolve()
         card = {"role": "geometry", "description": "Two window panes"}
@@ -492,3 +493,181 @@ class Workflow(unittest.TestCase):
             line = usage.track(self.folder, "after", key, raw)
             self.assertIn("24h change unavailable", line)
         self.assertFalse(usage.windows({"rateLimits":{"primary":{"usedPercent":None,"windowDurationMins":300}}}))
+
+    def vehicle(self):
+        # Synthetic files test the gate, not the appearance of generated cars.
+        self.setup_export()
+        refs = short.load(Path(__file__).parent / "tests/fixtures/vehicle.json")
+        refs["car"]["basis"] = "exact"
+        for name, view in refs["car"]["views"].items():
+            view.update(surfaces=[name], source="verified-model")
+        for view in refs["car"]["views"].values():
+            view.update(verdict="pass", seen="Test fixture inspected")
+        for name in ("car-sheet.png", "suspension-diagram.png"):
+            Image.new("RGB", (300, 100)).save(self.folder / "media" / name)
+        shots = [dict(self.shot, id=f"s{i:02}", uses=["car"], views={"car":dict(complexity="complex", change="none", route=[dict(view=view, surfaces=[view])])})
+                 for i, view in enumerate(("top", "side-section", "front"), 1)]
+        short.save(self.folder / "refs.json", refs)
+        return shots, refs
+
+    def test_locked_cameras_still_need_all_views(self):
+        shots, refs = self.vehicle()
+        for missing in ("front", "top", "side-section"):
+            short.save(self.folder / "refs.json", refs)
+            from copy import deepcopy
+            broken = deepcopy(shots)
+            for sh in broken:
+                if sh["views"]["car"]["route"][0]["view"] == missing:
+                    sh.pop("views")
+            with self.assertRaisesRegex(ValueError, "MISSING_VIEW"):
+                short.direct(self.folder, broken, self.state, "user", "yes")
+        short.save(self.folder / "refs.json", {"car":{"role":"subject","description":"Blue car"}})
+        with self.assertRaisesRegex(ValueError, "MISSING_VIEW"):
+            short.direct(self.folder, shots, self.state, "user", "yes")
+
+    def test_cutaway_and_missing_part(self):
+        shots, refs = self.vehicle()
+        section = refs["car"]["views"]["side-section"]
+        for field in ("section", "evidence", "seen"):
+            value = section.pop(field)
+            short.save(self.folder / "refs.json", refs)
+            with self.assertRaises(ValueError):
+                short.direct(self.folder, shots, self.state, "user", "yes")
+            section[field] = value
+        refs["car"]["views"]["front"]["visible"].pop("mirrors")
+        short.save(self.folder / "refs.json", refs)
+        with self.assertRaisesRegex(ValueError, "PART_COVERAGE"):
+            short.direct(self.folder, shots, self.state, "user", "yes")
+
+    def test_master_packet_and_stale_master(self):
+        shots, refs = self.vehicle()
+        short.direct(self.folder, shots, self.state, "user", "yes")
+        top, side, front = [short.prepare(self.folder, shots, self.state, s["id"]+"-start") for s in shots]
+        self.assertEqual(len(top["attach"]), 1)
+        self.assertEqual(len(side["attach"]), 2)
+        self.assertNotIn("spring", front["compare"]["car"])
+        self.assertIn("spring", side["compare"]["car"])
+        self.assertIn("Two front tyre treads", front["identity"])
+        self.assertNotIn("Four equal wheels", front["identity"])
+        Image.new("RGB", (300,100), "red").save(self.folder / "media/car-sheet.png")
+        with self.assertRaisesRegex(ValueError, "stale"):
+            short.prepare(self.folder, shots, self.state, "s01-start")
+
+    def test_front_mirror_defect_blocks_approval(self):
+        shots, refs = self.vehicle()
+        short.direct(self.folder, shots, self.state, "user", "yes")
+        def accept():
+            short.approve(self.folder, shots, self.state, "s03-start", "media/s01-start-v02.png", "user", "yes")
+        with self.assertRaisesRegex(ValueError, "prepare"):
+            accept()
+        packet = short.prepare(self.folder, shots, self.state, "s03-start")
+        answers = {q:dict(answer="yes", seen="Fixture OK") for q in packet["checks"]}
+        mirror = next(q for q in answers if "mirrors" in q)
+        answers[mirror] = dict(answer="no", seen="Right mirror missing")
+        note = dict(verdict="pass", reviewer="self", answers=answers)
+        short.save(self.folder / "review.json", {"frames":{"s03-start":note}})
+        with self.assertRaisesRegex(ValueError, "mirrors"):
+            accept()
+        answers[mirror] = dict(answer="yes", seen="Both mirrors present")
+        short.save(self.folder / "review.json", {"frames":{"s03-start":note}})
+        accept()
+
+    def test_reuse_private_sheet_across_shots(self):
+        shots, refs = self.vehicle()
+        path = short.ROOT / "library/private"
+        path.mkdir()
+        for view in refs["car"]["views"].values():
+            view["path"] = "library/private/car-sheet.png"
+            if "evidence" in view:
+                view["evidence"] = "library/private/suspension-diagram.png"
+        for name in ("car-sheet.png", "suspension-diagram.png"):
+            shutil.copy(self.folder / "media" / name, path / name)
+        short.save(path / "car.json", refs)
+        short.save(self.folder / "refs.json", {})
+        short.direct(self.folder, shots, self.state, "user", "yes")
+        report = short.load(self.folder / "review.json")
+        for sh in shots:
+            key = sh["id"] + "-start"
+            packet = short.prepare(self.folder, shots, self.state, key)
+            self.assertIn("library/private/car-sheet.png", packet["attach"])
+            report["frames"][key] = dict(verdict="pass", reviewer="self", answers={
+                q: dict(answer="yes", seen="Test fixture") for q in packet["checks"]})
+            short.save(self.folder / "review.json", report)
+            short.approve(self.folder, shots, self.state, key, "media/s01-start-v02.png", "user", "yes")
+        self.state["step"] = "video"
+        short.review(self.folder, shots, self.state)
+        with short.ZipFile(short.pack(self.folder, shots, self.state)) as archive:
+            self.assertFalse(any("sheet" in name or "diagram" in name for name in archive.namelist()))
+
+    def turning_subject(self):
+        self.setup_export()
+        cards = short.load(short.ROOT / "docs/subject.json")
+        for view in cards["subject-01"]["views"].values():
+            view.update(seen="Synthetic coverage test", verdict="pass")
+        Image.new("RGB", (420, 180)).save(self.folder / "media/subject-sheet.png")
+        short.save(self.folder / "refs.json", cards)
+        route = [{"view":name, "surfaces":[surface]}
+                 for name, surface in zip("abc", ("front", "side", "rear"))]
+        self.shot.update(uses=["subject-01"], end_image=True,
+                         views={"subject-01":dict(complexity="complex", change="turn", route=route)})
+        self.shot["map"].update(D="", B="The object turns in place.")
+        return cards, self.shot["views"]["subject-01"]
+
+    def test_one_complex_subject_needs_master_even_when_locked(self):
+        cards, plan = self.turning_subject()
+        plan.update(change="none", route=[])
+        with self.assertRaisesRegex(ValueError, "MISSING_VIEW"):
+            short.direct(self.folder, [self.shot], self.state, "user", "yes")
+        plan.update(complexity="simple", reason="Attempt to skip")
+        with self.assertRaisesRegex(ValueError, "MASTER_REQUIRED"):
+            short.direct(self.folder, [self.shot], self.state, "user", "yes")
+
+    def test_rotation_needs_intermediate_and_rear_evidence(self):
+        cards, plan = self.turning_subject()
+        for index in (1, 2):
+            point = plan["route"][index]
+            original = point["view"]
+            point["view"] = "a"
+            with self.assertRaisesRegex(ValueError, "UNCOVERED_SURFACE"):
+                short.direct(self.folder, [self.shot], self.state, "user", "yes")
+            point["view"] = original
+        plan["route"].pop(1)
+        with self.assertRaisesRegex(ValueError, "INCOMPLETE_ROUTE"):
+            short.direct(self.folder, [self.shot], self.state, "user", "yes")
+
+    def test_uncertain_side_is_not_proof(self):
+        cards, plan = self.turning_subject()
+        cards["subject-01"]["views"]["c"]["source"] = "designed"
+        short.save(self.folder / "refs.json", cards)
+        with self.assertRaisesRegex(ValueError, "UNKNOWN_GEOMETRY"):
+            short.direct(self.folder, [self.shot], self.state, "user", "yes")
+        cards["subject-01"]["basis"] = "original"
+        short.save(self.folder / "refs.json", cards)
+        short.direct(self.folder, [self.shot], self.state, "user", "yes")
+
+    def test_slot_specific_projection(self):
+        self.turning_subject()
+        short.direct(self.folder, [self.shot], self.state, "user", "yes")
+        first = short.prepare(self.folder, [self.shot], self.state, "s01-start")
+        self.assertEqual(len(first["routes"]["subject-01"]), 3)
+        self.assertNotIn("panel", first["compare"]["subject-01"])
+        note = dict(verdict="pass", reviewer="self", answers={
+            q: dict(answer="yes", seen="Test fixture") for q in first["checks"]})
+        short.save(self.folder / "review.json", {"frames":{"s01-start":note}})
+        short.approve(self.folder, [self.shot], self.state, "s01-start", "media/s01-start-v02.png", "user", "yes")
+        last = short.prepare(self.folder, [self.shot], self.state, "s01-end")
+        self.assertIn("panel", last["compare"]["subject-01"])
+        self.assertIn("media/s01-start-v02.png", last["attach"])
+
+    def test_subject_specific_parts_follow_the_card(self):
+        cards, plan = self.turning_subject()
+        obj = cards["subject-01"]
+        for key in ("seam", "fastener", "joint"):
+            obj["parts"][key] = "Specific shape and position"
+            for view in obj["views"].values():
+                view["visible"][key] = "A visible feature unique to this object"
+        short.save(self.folder / "refs.json", cards)
+        short.direct(self.folder, [self.shot], self.state, "user", "yes")
+        first = short.prepare(self.folder, [self.shot], self.state, "s01-start")
+        for part in ("seam", "fastener", "joint"):
+            self.assertTrue(any(part in question for question in first["checks"]))
