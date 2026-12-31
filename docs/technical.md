@@ -9,6 +9,10 @@ python3 -m pip install -r requirements.txt
 python3 -m unittest -q
 ```
 
+## Session start
+
+Before the production commands or other work, follow AGENTS.md and run `python3 startup.py`. The agent triggers this on new or resumed work. It is not a background service or a Git hook. It uses only Python's standard library and Git. A trusted clone with origin/main is required for automatic updates. Fetching uses noninteractive Git with a timeout. Only a clean main behind its remote can advance by fast-forward. The helper protects ignored files from replacement and never pushes. Use --check-only to compare without applying changes. A ZIP cannot check for updates. After an update, read the current instructions again before running the workflow.
+
 ## Production actions
 
 Pass user text as argument values, never shell source. Examples below show the order of actions. The agent writes each artifact from actual decisions and observations between commands. Do not copy example answers into a real assessment.

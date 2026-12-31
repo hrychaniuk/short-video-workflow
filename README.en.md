@@ -4,6 +4,8 @@
 
 Open this folder as a project in Codex or Claude Code and type **“I want to make a short video.”** Start with a word, a photo or a complete story. The chat will guide you through the next decision. It speaks Ukrainian by default.
 
+When starting or resuming work, the agent checks GitHub. If the clean local main branch is behind, it fast-forwards and rereads the rules. Open the cloned repository root containing AGENTS.md. A ZIP works offline without automatic updates.
+
 You receive approved vertical images, one English motion prompt per shot, timing and Ukrainian captions for editing. Take the bundle to Google Flow or another image-to-video service.
 
 > The chat needs image generation and file access to deliver actual frames. Fact-checking requires web search. If something is unavailable, the chat will explain what is ready and what is missing.
