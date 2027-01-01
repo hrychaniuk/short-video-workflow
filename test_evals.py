@@ -68,17 +68,22 @@ class Cases(unittest.TestCase):
 
 
     def test_all_review_answers(self):
-        for want, outcomes in {"yes": ["pass", "alarm", "alarm"], "no": ["miss", "pass", "miss"],
+        for want, outcomes in {"yes": ["pass", "alarm", "alarm"], "no": ["miss", "pass", "unsure"],
                                "unsure": ["miss", "alarm", "pass"]}.items():
             expected = dict(verdict="blocked", answers={"Q":want})
             for got, outcome in zip(("yes", "no", "unsure"), outcomes):
                 result = dict(verdict="blocked", answers={"Q":dict(answer=got, seen="Visible edge")})
                 grade = ev.grade_review(expected, result)
-                self.assertEqual(grade["status"] == "pass", outcome == "pass")
+                self.assertEqual(grade["status"] == "pass", outcome in ("pass", "unsure"))
                 self.assertEqual(bool(grade["missed"]), outcome == "miss")
                 self.assertEqual(bool(grade["false_alarms"]), outcome == "alarm")
+                self.assertEqual(ev.summarize([grade])["unsure"], int(outcome == "unsure"))
                 result["verdict"] = "pass"
-                self.assertEqual(ev.grade_review(expected, result)["status"], "fail")
+                failed = ev.grade_review(expected, result)
+                self.assertEqual(failed["status"], "fail")
+                if outcome == "unsure":
+                    self.assertEqual(failed["missed"], ["Q"])
+                    self.assertEqual(failed["unsure"], 0)
 
     def test_planning(self):
         expected = dict(clips_min=1, shots=[dict(about=["ride", "drift"], kind="clip", shows="real_motion")],
@@ -100,7 +105,9 @@ class Cases(unittest.TestCase):
             return dict(model="same", runs=n, cases={"alpha":dict(digest="equal", attempts=rows)})
         self.assertEqual(ev.compare(report(3, 1), report(3, 3)), "keep")
         self.assertIn("regression", ev.compare(report(3, 3), report(3, 1)))
-        self.assertIn("no reliable", ev.compare(report(3, 2), report(3, 3)))
+        for n in (2, 3, 4, 10):
+            self.assertIn("no reliable", ev.compare(report(n, n-1), report(n, n)))
+            self.assertIn("no reliable", ev.compare(report(n, n), report(n, n-1)))
         self.assertIn("no reliable", ev.compare(report(3, 2), report(3, 2)))
         self.assertIn("tentative", ev.compare(report(1, 0), report(1, 1)))
         other = report(3, 3)
@@ -156,6 +163,7 @@ if os.getenv('FAIL')=='timeout':
 if os.getenv('FAIL')=='model':
     sys.exit(3)
 if option('--sandbox')=='read-only':
+    assert args.index('-') < args.index('--image')
     assert Path(option('--image')).is_file()
     assert not Path("episodes").exists()
     value=dict(verdict="pass", answers={"Visible?":dict(answer="yes",seen="Two edges")})

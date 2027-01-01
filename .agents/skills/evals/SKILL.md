@@ -60,7 +60,7 @@ many calls consume the Codex allowance. Above ten obtain permission before launc
 --model for comparisons. Default to work cases. Use --holdout only for an explicitly requested final
 check, once, separately. Never rerun it during iteration.
 
-Run the selected command without --dry-run. Show a Ukrainian table of case, outcome, misses and false
+Run the selected command without --dry-run. Show a Ukrainian table of case, outcome, misses, unsure and false
 alarms. Separate errors from the score and give specific planning failures. Summarize in one sentence.
 Change nothing in this mode.
 
@@ -76,7 +76,7 @@ for a clean baseline. If unrelated pending rule changes would contaminate the co
 single change or compare the identical working snapshot before and after. Then apply the approved edit,
 run after without --ref and call python3 evals/run.py compare BEFORE AFTER.
 
-Show the first mismatch warning first. Compare only common data. One changed run out of three is noise.
+Show the first mismatch warning first. Compare only common data. A one-run difference is noise whenever there are multiple runs.
 One run is tentative and needs three. Keep only a reliable gain without regression. Recommend reverting
 regressions or no meaningful change. Errors or mismatched inputs require a comparable check. Ask whether
 to keep or undo. Only the author can make an exception. Undo only your own edit if requested. If kept,

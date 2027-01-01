@@ -180,14 +180,14 @@ def list_cases():
     for path in sorted((BASE / "results").glob("*.json"), reverse=True):
         for name, data in read(path)["cases"].items():
             latest.setdefault(name, data)
-    print("Case | Type | Split | Latest | Errors")
+    print("Case | Type | Split | Latest | Unsure | Errors")
     for name, doc in cases().items():
         data = latest.get(name)
         if doc["split"] == "holdout":
-            print("[hidden] |", doc["type"], "| holdout |", "tested" if data else "—")
+            print("[hidden] |", doc["type"], "| holdout |", "tested" if data else "—", "| — | —")
         else:
             print(name, doc["type"], doc["split"], data["score"] if data else "—",
-                  data["errors"] if data else "—", sep=" | ")
+                  data.get("unsure", "—") if data else "—", data["errors"] if data else "—", sep=" | ")
 
 
 def git(*args):
@@ -259,12 +259,14 @@ def reviewer_task(folder, questions, data):
 def grade_review(expected, result):
     answers = result["answers"]
     require(set(answers) == set(expected["answers"]), "Incomplete reviewer response")
-    missed, alarms = [], []
+    missed, alarms, unsure = [], [], 0
     for q, wanted in expected["answers"].items():
         actual = answers[q]["answer"]
         require(actual in ("yes", "no", "unsure") and isinstance(answers[q]["seen"], str)
                 and answers[q]["seen"].strip(), "Invalid reviewer observation")
-        if actual != wanted:
+        if wanted == "no" and actual == "unsure" and result["verdict"] == "blocked":
+            unsure += 1
+        elif actual != wanted:
             if wanted == "no" or actual == "yes":
                 missed.append(q)
             else:
@@ -272,7 +274,7 @@ def grade_review(expected, result):
     require(result["verdict"] in ("pass", "blocked"), "Invalid verdict")
     reasons = [] if result["verdict"] == expected["verdict"] else ["Wrong verdict"]
     return dict(status="fail" if missed or alarms or reasons else "pass", missed=missed,
-                false_alarms=alarms, reasons=reasons)
+                false_alarms=alarms, unsure=unsure, reasons=reasons)
 
 
 def cli(folder, *args):
@@ -398,7 +400,7 @@ def attempt(doc, data, files, model, log):
             if PYTHON.exists():
                 env["PATH"] = str(PYTHON.parent) + os.pathsep + env["PATH"]
             with (log / "events.jsonl").open("w") as out, (log / "stderr.txt").open("w") as err:
-                result = subprocess.run(cmd + attachments + ["-"], input=prompt, text=True, cwd=folder,
+                result = subprocess.run(cmd + ["-"] + attachments, input=prompt, text=True, cwd=folder,
                                         env=env, stdout=out, stderr=err, timeout=TIMEOUT)
             events = (log / "events.jsonl").read_text()
             tokens = usage(events)
@@ -425,6 +427,7 @@ def summarize(rows):
     valid = [r for r in rows if r["status"] != "error"]
     passed = sum(r["status"] == "pass" for r in valid)
     return dict(score=f"{passed}/{len(valid)}", errors=len(rows)-len(valid),
+                unsure=sum(r.get("unsure", 0) for r in valid),
                 misses=sum(len(r["missed"]) for r in valid),
                 false_alarms=sum(len(r["false_alarms"]) for r in valid))
 
@@ -486,7 +489,7 @@ def compare(a, b):
         before, after = [summarize([pair[i] for pair in pairs]) for i in (0,1)]
         delta = sum((y["status"] == "pass") - (x["status"] == "pass") for x, y in pairs)
         if delta:
-            bucket = noise if len(pairs) == 3 and abs(delta) == 1 else better if delta > 0 else worse
+            bucket = noise if len(pairs) > 1 and abs(delta) == 1 else better if delta > 0 else worse
             bucket.append(name)
         print(name, before, "→", after, "excluded errors", n-len(pairs))
     if not same or "model" in mismatch or incomplete:
