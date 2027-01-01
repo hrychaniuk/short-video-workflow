@@ -7,6 +7,7 @@ from PIL import Image
 
 import captions
 import continuity
+import elements
 import measure
 import quality as qa
 from quality import require, read_json
@@ -36,22 +37,28 @@ def story_hash(folder):
     return fingerprint(*(file_hash(folder, name) for name in files))
 
 
-def plan_digest(shots):
-    """The whole ordered plan. The motion prompt path is written after approval and stays outside."""
-    return fingerprint([{k: v for k, v in shot.items() if k != "video_prompt"} for shot in shots])
+def planned(shot, state=None):
+    """The motion prompt path is written after approval. A table added to an older episode reopens nothing."""
+    skip = {"video_prompt"} if state is None or settings.element_tables(state) else {"video_prompt", "elements"}
+    return {k: v for k, v in shot.items() if k not in skip}
+
+
+def plan_digest(shots, state=None):
+    """The whole ordered plan."""
+    return fingerprint([planned(shot, state) for shot in shots])
 
 
 def plan_hashes(folder, shots, state):
     validate(shots, state, folder)
     creative = read_json(folder, "creative.json")
-    extra = ((plan_digest(shots), {shot["id"]: view(shot, shots) for shot in shots})
+    extra = ((plan_digest(shots, state), {shot["id"]: view(shot, shots) for shot in shots})
              if settings.strict(state) else ())
     qa.assess_creative(creative, qa.local(folder, "idea.md").read_text(encoding="utf8"), shots, *extra)
     hashes = {}
     for index, shot in enumerate(shots):
         key = shot["id"]
         prefix = (index, state["topic"], state["mode"])
-        content = {k: v for k, v in shot.items() if k != "video_prompt"}
+        content = planned(shot, state)
         hashes[key] = fingerprint(*prefix, content)
     return hashes
 
@@ -73,7 +80,7 @@ def record_sketch(root, folder, shots, state, keep=None):
     require(state.get("story", {}).get("sha256") == story_hash(folder), "Accept story first")
     check_look(root, folder, state)
     plan_hashes(folder, shots, state)
-    plan = plan_digest(shots)
+    plan = plan_digest(shots, state)
     used = state.setdefault("sketches_used", {})
     before = state.get("board_sketch", {}).get("sketch", {}).get("sheets", [])
     approved = {row["pixels"]: row["shots"] for row in before}
@@ -157,13 +164,13 @@ def guide(path):
 
 def sketch_approved(shots, state):
     record = state.get("sketch")
-    return bool(record and record["plan"] == plan_digest(shots)
+    return bool(record and record["plan"] == plan_digest(shots, state)
                 and state.get("board_sketch", {}).get("sketch") == record)
 
 
 def verify_sketch(folder, shots, state):
     record = state.get("sketch", {})
-    require(record.get("plan") == plan_digest(shots), "STALE_SKETCH: draw the storyboard sheet for the current plan")
+    require(record.get("plan") == plan_digest(shots, state), "STALE_SKETCH: draw the storyboard sheet for the current plan")
     for row in record["sheets"]:
         require(file_hash(folder, row["path"]) == row["sha256"], f"{row['path']} changed. Record the sketch again")
     for row in record.get("panels", {}).values():
@@ -768,6 +775,8 @@ def board_views(shots):
         seen = view(shot, shots)
         row = dict(view=f"{FRAMINGS_UK[seen['framing']]}, {ANGLES_UK[seen['angle']]}, {MOVES_UK[seen['move']]}")
         row.update({k: shot[k] for k in ("places", "simplified") if shot.get(k)})
+        if shot.get("elements"):
+            row["table"] = elements.describe(shot)
         result[shot["id"]] = row
     return result
 
@@ -883,6 +892,8 @@ def next_action(root, folder, state, shots):
                 blocked[sh["id"]] = (key, reason)
                 continue
             files = ["images", "usage"] if images else ["video"]
+            if task == "accept_image" and sh.get("elements"):
+                extra = dict(extra, table=elements.describe(sh), ask=elements.ASK)
             if task.startswith("inspect_"):
                 files.append("reviewer")
             return action(stage, task, reason, files, key, ready, len(items), **extra)
@@ -961,11 +972,20 @@ def status(task):
             lines.append("| " + " | ".join(cells) + " |")
         lines.extend(f"⚠️ {row['id']} спрощено · {row['simplified']['removed']} · {row['simplified']['why']}"
                      for row in task["rows"] if row.get("simplified"))
+        for row in task["rows"]:
+            if row.get("table"):
+                lines.extend(elements.lines(row["id"], row["table"]))
+        if task.get("subjects"):
+            lines.extend(["", "Складні об’єкти"])
+            lines.extend(f"- {s['name']} · {', '.join(s['shots'])} · сторони: {'; '.join(s['sides'])} · {s['why']}"
+                         for s in task["subjects"])
         lines.append("")
     if task["action"] in ("write_board", "write_style", "make_sketch", "ask_reference", "limit_reached"):
         lines.append(task["why"])
     if task["action"] in ("accept_image", "accept_masters") and task.get("show"):
         lines.append("Показати поруч · " + " · ".join(task["show"]))
+    if task["action"] == "accept_image" and task.get("table"):
+        lines.extend([*elements.lines(task["slot"], task["table"]), "", task["ask"], ""])
     lines.append("Епізод | Наступна дія | Слот | Хто | Готово на етапі\n"
                  f"{task['episode']} | {LABELS[task['action']]} | {task['slot'] or '—'} | {who} | "
                  f"{p['ready']}/{p['total']}")

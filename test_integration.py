@@ -30,7 +30,9 @@ class Integration(unittest.TestCase):
         shared = dict(block="a", on_screen=3, captions=[])
         first = dict(shared, id="s01", kind="still", motion="pan", angle="front", framing="wide",
                      shows="real_still", reason="Pan over a static surface", uses=[], no_subject="Flat field",
-                     frame="Blue field", light="day", checks={"Blue field?":"critical"})
+                     frame="Blue field", light="day", checks={"Blue field?":"critical"},
+                     elements=[dict(name="Поле", group="A", type="static"),
+                               dict(name="Камера", group="camera", type="camera_move", direction="вправо")])
         second = short.load(ROOT / "tests/fixtures/clip.json")
         second.update(id="s02", angle="high", trim=3, on_screen=3, captions=[{"from":0,"to":3,"text":"Зміна"}],
                       overlays=[dict(scene="Counter",props=dict(x=0,y=0,**{"from":0,"to":1}))])

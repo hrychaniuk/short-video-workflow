@@ -42,5 +42,24 @@
     "Exactly one disc?": "critical",
     "Is the field clear?": "major",
     "Is the hatching even?": "cosmetic"
-  }
+  },
+  "elements": [
+    {
+      "name": "Тло",
+      "group": "A",
+      "type": "static"
+    },
+    {
+      "name": "Дрібні частинки",
+      "group": "D",
+      "type": "fluid",
+      "direction": "згори вниз",
+      "quote": "enter at the top and exit at the bottom"
+    },
+    {
+      "name": "Камера",
+      "group": "camera",
+      "type": "static"
+    }
+  ]
 }

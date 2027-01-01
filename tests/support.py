@@ -14,10 +14,17 @@ import short
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def without_tables(folder):
+    """Return the episode to the rules before element tables, which these suites cover."""
+    state = pipeline.read_json(folder, "state.json")
+    state["rules"] = 2
+    pipeline.save(folder / "state.json", state)
+
+
 def write_creative(folder, shots, **answers):
     """Review exactly these shots, citing what each one really contains."""
     doc = json.loads((ROOT / "docs/creative.json").read_text(encoding="utf8"))
-    doc["plan"] = pipeline.plan_digest(shots)
+    doc["plan"] = pipeline.plan_digest(shots, pipeline.read_json(folder, "state.json"))
     for row in doc["answers"].values():
         row["cites"] = {shots[0]["id"]: board.view(shots[0], shots)}
     doc["answers"].update(answers)
@@ -27,7 +34,7 @@ def write_creative(folder, shots, **answers):
 
 def draw_sketch(folder, shots):
     """Draw a distinct stand-in sheet with one marked panel per shot."""
-    plan = pipeline.plan_digest(shots)
+    plan = pipeline.plan_digest(shots, pipeline.read_json(folder, "state.json"))
     paths, boxes = [], {}
     for index, sheet in enumerate(pipeline.sketch_sheets(folder, shots)):
         color = tuple(bytes.fromhex(plan[index*6:index*6+6]))

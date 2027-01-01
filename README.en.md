@@ -20,7 +20,7 @@ You judge every image. The agent shows it and waits, without spending usage on i
 
 ## How shots become a video
 
-A reference image sets the look of the whole video. Before board approval the agent draws a sheet of rough sketches covering every shot. Any plan change needs a new approval, and a new sketch unless you keep the approved one. Each approved panel then guides the scale, light and energy of its clean frame without being copied. Each new image is shown beside the reference.
+A reference image sets the look of the whole video. Before board approval the agent draws a sheet of rough sketches covering every shot. Every shot also gets a short table of its elements with direction, risk and safeguard. The code sets the risk from the type of movement. Any plan change needs a new approval, and a new sketch unless you keep the approved one. Each approved panel then guides the scale, light and energy of its clean frame without being copied. Each new image is shown beside the reference.
 
 With the sketch the agent shows what each shot depicts, its angle, where moving items end, anything that was simplified and why, who makes it, and total shots and screen seconds per tool. With zero Flow clips, the warning comes first.
 

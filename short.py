@@ -247,6 +247,9 @@ def snapshot(files, state):
 
 def inspect_sequence(folder, shots, state):
     report = load(folder / "review.json")
+    if settings.author_images(state):
+        # The author accepted every frame and the assembled draft, so no image inspection is repeated here.
+        return report
     require(set(report["frames"]) >= {k for shot in shots for k in slots(shot)},
             "Review exactly the required frame slots")
     qa.assess(report["continuity"], {"identity": "critical", "route": "critical",

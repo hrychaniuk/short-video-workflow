@@ -36,20 +36,20 @@ Commands below follow `python3 short.py`. Use the active episode ID, actual slot
 | write_style | Describe the anchor and the author's words in the image, day, night and video fields of style.json. A run of five words shared with a file in styles/ is refused unless it comes from idea.md. |
 | write_board | Plan in board.md, write the one ordered list in shots.json, and assess all questions in creative.json per [the review example](creative.json). Record plan, the digest named in why, and cites for every answer. |
 | make_sketch | Draw every sheet at its path in sheets with the listed shots and attach the anchor. Mark each panel as `{"s01":[x,y,width,height]}` in sheet pixels in sketches/panels.json, inside the panel border. Every shot of the video needs its own drawn panel, including graphics and replays. A missing or empty panel stops the sketch. `sketch ID` binds the sheets to the plan digest and cuts the panels out. A sheet drawn for another plan is refused, unless the author wants to keep an already approved sheet: `sketch ID --keep "Actual words"`. |
-| accept_board | `accept ID board --by user --words "Actual reply"` requires the recorded sketch and updates only pending shots. Show the files in sketches, then the Ukrainian table, simplifications and totals from status. Any plan change reopens both the sketch and this decision. The next JSON lists warning first for zero clips. Count each shot once by on_screen, including replays. Board validation precedes reference production. |
+| accept_board | `accept ID board --by user --words "Actual reply"` requires the recorded sketch and updates only pending shots. Show the files in sketches, then the Ukrainian tables, complex objects, simplifications and totals from status. Any plan change reopens both the sketch and this decision. The next JSON lists warning first for zero clips. Count each shot once by on_screen, including replays. Board validation precedes reference production. |
 | make_reference | Complete refs.json, inspect actual evidence, then run `check ID`. This also checks media and layers. |
 | ask_reference | A real, specific object lacks a needed view. Ask the author for that one reference and add it to refs.json. |
 | accept_masters | The sheet is drawn. Show it and stop. Record `accept ID masters --by user --words "Actual reply"`. On a no draw a new sheet from the original references and point refs.json to it. |
 | generate_image | `prepare ID s01-start` resolves the anchor, masters, visible parts and questions. Attach them, including the shot's own sketch panel, and put guide.say into the prompt verbatim. Follow workflow/usage.md for every call. After a rejection redraw names the reason and the last clean request to repeat. Save an unused version such as media/s01-start-v01.png and the request actually sent at the returned path, prompts/s01-start-v01.json. |
 | inspect_image | Only for episodes created with `new --image-review agent`. By default the author judges images and next goes straight to accept_image. Inspect actual pixels per workflow/reviewer.md. Write the version fields returned by next (path, plan, sha256) into review.json frames[SLOT] alongside reviewer, verdict and answers. Use [review.json](review.json) for answer structure. Add [the measurements](#measured-image-checks) when next returns places or standard. Preserve other slots. |
 | reject_image or reject_clip | `reject ID SLOT FILE --reason "Observed defect"`. Repair directly within budget. Keep the old version. |
-| accept_image or accept_clip | For an image run `compare ID SLOT` and show build/SLOT-vNN-compare.png: reference, sketch panel, new image. Then `approve ID SLOT FILE --by user --words "Actual reply"`. Guided, the default, requires the real user decision for every image and clip. Use --by agent with a rationale only in a mode that permits it. FILE is relative to the episode directory. |
+| accept_image or accept_clip | For an image run `compare ID SLOT` and show build/SLOT-vNN-compare.png: reference, sketch panel, new image. Add the element table and the question from status. Then `approve ID SLOT FILE --by user --words "Actual reply"`. Guided, the default, requires the real user decision for every image and clip. Use --by agent with a rationale only in a mode that permits it. FILE is relative to the episode directory. |
 | write_scene | Add an episode-local default export in scenes/NAME.tsx. Read the scene contract below. |
 | render_draft | `draft ID` compiles the edit and renders a scaled version with clearly marked stand-ins for external clips. |
 | inspect_draft or inspect_final | Watch the exact export. Save a review under draft or final in review.json following [the inspection instructions](../workflow/video.md). |
 | fix_draft or fix_final | The agent repairs the source of blocked results and follows next through the affected stages. Count consecutive blocked versions separately for draft and final. After the original plus corrections.max_per_item repairs, next returns blocked with the latest review for the author. A passing review resets the streak. |
 | accept_draft | After a passing review record `accept ID draft --by user --words "Actual reply"` when approved. |
-| make_clip | For each pending original use `build ID s01`. Save the exact VIDEO body under prompts/ and its path in video_prompt. Inspect the sequence and add continuity to review.json. Run `review ID` and `pack ID`. The ZIP includes only outstanding original clip inputs. The external generator sees frames and motion prompts. Save returned clips as clips/s01-clip-v01.mp4. |
+| make_clip | For each pending original use `build ID s01`. Save the exact VIDEO body under prompts/ and its path in video_prompt. With agent image review inspect the sequence and add continuity to review.json. Run `review ID` and `pack ID`. The ZIP includes only outstanding original clip inputs. The external generator sees frames and motion prompts. Save returned clips as clips/s01-clip-v01.mp4. |
 | inspect_clip | Run `sheet ID s01-clip`. Inspect the file and the six samples. Record the same version fields and reviewer evidence in review.json clips[SLOT] for identity and motion. Reject failed preflight explicitly. |
 | render_final | `final ID` requires fresh approvals and all original clips. Placeholders are forbidden. |
 | accept_final or done | After a passing review record `accept ID final --by user --words "Actual reply"` when appropriate. At done deliver the verified file and `usage ID` summary. |
@@ -71,7 +71,9 @@ Use [a graphic](shot.json) or [an original clip](../tests/fixtures/clip.json) as
   "angle":"front", "framing":"close",
   "frame":"A blue disc centered on a plain field.", "light":"day",
   "uses":[], "no_subject":"Simple isolated mark with no recurring identity.",
-  "checks":{"Exactly one disc?":"critical"}, "motion":{"kind":"zoom","amount":0.08}
+  "checks":{"Exactly one disc?":"critical"}, "motion":{"kind":"zoom","amount":0.08},
+  "elements":[{"name":"Диск і тло", "group":"A", "type":"static"},
+              {"name":"Камера", "group":"camera", "type":"camera_move", "direction":"вперед, до диска"}]
 }
 ```
 
@@ -84,6 +86,20 @@ Only original clips use the generator model lengths and camera rules. Supply the
 angle is front, three-quarter, side, rear, low, high or overhead. framing is wide, medium, close or detail. The camera movement is move.kind for a clip, motion for a still and locked for a graphic. A source replay inherits its original. More than two identical combinations in a row stop the board, as do fewer than three combinations across four or more shots.
 
 places is a list like `[{"item":"Cup","to":"On the tray, right of the plate"}]`. It is required whenever group B is filled. When only D is filled, supply places or no_places with a reason. Optional `simplified` is `{"removed":"...","why":"..."}`. It becomes mandatory when an approved clip or camera move is later dropped.
+
+elements lists everything visible in an original clip or still. It is required in new episodes. In older ones it is optional, shows the table and reopens nothing. See [the clip example](../tests/fixtures/clip.json).
+
+```json
+{"name":"Колесо з лопатями", "group":"B", "type":"turn_repeated",
+ "direction":"за годинниковою стрілкою навколо вала, верхня кромка йде першою",
+ "quote":"spins up clockwise about the shaft", "safeguard":"Кількість лопатей лишається сталою"}
+```
+
+- group is A, B, C, D or camera. A still uses only A and camera. Every filled map group needs an element, and the camera has exactly one. Group A and a locked camera use type static and need only name, group and type.
+- type sets the risk. High: split_merge, turn_repeated, many_contacts, reveal, deform. Medium: turn, travel, camera_move. Low: fluid, smoke, light, sway, static. A multi-view camera is always reveal. Omit risk, or give the same value.
+- direction uses вліво, вправо, вгору, вниз, до камери, від камери, назовні or до центру. Turns use за or проти годинникової and навколо. The camera may also use вперед, назад or навколо. Only light and deform may stay на місці.
+- quote is copied from the map group or from camera and must carry the same direction in English. Stills need no quote.
+- safeguard and fallback are required for high risk, in Ukrainian. A complex object in views needs name, sides and why in Ukrainian.
 
 creative.json stores plan, the digest of shots.json without video_prompt, and cites like `{"s01":{"angle":"front","move":"push","map.B":"slides"}}` in each answer. angle, framing and move must match exactly. Other text fields accept a quoted part. Explicit mentions of a camera move, angle or framing in seen are checked against the cited shots too.
 

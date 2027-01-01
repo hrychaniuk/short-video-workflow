@@ -36,11 +36,11 @@ Preserve physical continuity as the framing changes.
 
 ## Handoff
 
-Compare the subjects and motion direction in each shot with its approved image. Open the actual file. Check configured framing, absence of embedded captions, accuracy and composition. Use build after inspection. Save each final English motion prompt separately in prompts/s01-video-v01.txt and similar files. Omit settings headers, captions and still image prompts. Store the relative path in shot["video_prompt"] in shots.json.
+Compare each motion prompt with the element table: same things, same directions. With agent image review also open each approved file and check framing, absence of captions, accuracy and composition. Then use build. Save each final English motion prompt separately in prompts/s01-video-v01.txt and similar files. Omit settings headers, captions and still image prompts. Store the relative path in shot["video_prompt"] in shots.json.
 
-Review the complete ordered sequence side by side, including first versus last and every shared boundary. Open each full file again. Check proportions, material changes, missing or premature parts, direction of forces, supported camera views and the exact CAMERA line against the board. Alert on contradictions and block affected shots. Recheck after any edit. Never package a failed sequence as separate shots.
+With agent image review, review the complete ordered sequence side by side, including first versus last and every shared boundary. Open each full file again. Check proportions, material changes, missing or premature parts, direction of forces, supported camera views and the exact CAMERA line against the board. Alert on contradictions and block affected shots. Recheck after any edit. Never package a failed sequence as separate shots.
 
-Use docs/review.json as the schema. Add a continuity verdict with reviewer and answers for identity, route and sequence. Record specific evidence. Take the motion prompt from the VIDEO section of build exactly, omitting settings and image instructions. If directions need revision, correct the underlying shot, revisit accept board and recheck affected decisions.
+When the author judges the images, the accepted frames and draft are enough: compare only the prompt text with the plan, open no images and skip the continuity verdict. Otherwise use docs/review.json as the schema and add a continuity verdict with reviewer and answers for identity, route and sequence. Record specific evidence. Take the motion prompt from the VIDEO section of build exactly, omitting settings and image instructions. If directions need revision, correct the underlying shot, revisit accept board and recheck affected decisions.
 
 Run review, then pack. On failure keep the package blocked. Share the verified archive link, settings, trim and upload instructions with the usage summary. Remotion applies captions on the timeline. No account records, source photos or internal reviews in the bundle.
 

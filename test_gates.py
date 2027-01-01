@@ -30,7 +30,10 @@ class Gates(unittest.TestCase):
         self.state = settings.episode(self.folder)
         clip = short.load(short.ROOT / "tests/fixtures/clip.json")
         clip["map"] = dict(clip["map"], B="A cup slides to the right edge.", D="")
-        clip.update(captions=[], checks={"One cup?": "critical"},
+        clip["elements"] = [dict(name="Тло", group="A", type="static"), dict(name="Камера", group="camera", type="static"),
+                            dict(name="Чашка", group="B", type="travel", direction="вправо",
+                                 quote="slides to the right edge")]
+        clip.update(captions=[], risk="medium", checks={"One cup?": "critical"},
                     places=[dict(item="Cup", to="On the right half of the table")])
         del clip["no_places"]
         self.shots = [clip, dict(clip, id="s02", framing="close")]
@@ -114,9 +117,12 @@ class Gates(unittest.TestCase):
         move = dict(kind="push", direction="inward", target="the cup", basis="Same image", coverage="visible-only")
         moving = dict(self.shots[0], move=move)
         moving["camera"] = qa.camera(moving)
+        still = moving["elements"]
+        moving["elements"] = [dict(row, type="camera_move", direction="вперед до чашки", quote="Push in")
+                              if row["group"] == "camera" else row for row in still]
         self.shots = [moving]
         self.plan()
-        locked = dict(moving, move={"kind": "locked"}, camera="Locked.")
+        locked = dict(moving, move={"kind": "locked"}, camera="Locked.", elements=still)
         with self.assertRaisesRegex(ValueError, "SIMPLIFIED"):
             board.validate([locked], self.state)
         self.shots = [dict(locked, simplified=dict(removed="Push toward the cup", why="The cup leaves the frame"))]
@@ -283,6 +289,9 @@ class Gates(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "where each moving item ends"):
             board.validate([shot], self.state)
         shot["map"] = dict(shot["map"], B="", D="Drops fall.")
+        shot["risk"] = "low"
+        shot["elements"] = [*shot["elements"][:2],
+                            dict(name="Краплі", group="D", type="fluid", direction="вниз", quote="Drops fall")]
         with self.assertRaisesRegex(ValueError, "where each new item lands"):
             board.validate([shot], self.state)
         board.validate([dict(shot, no_places="Drops leave the frame")], self.state)

@@ -5,6 +5,7 @@ import re
 from PIL import ImageFont
 
 import captions
+import elements
 import quality as qa
 from quality import require
 import settings
@@ -206,8 +207,8 @@ def check_shot(shot, state, previous, originals, face, folder=None):
     require(shot["seconds"] in state["lengths"], "Unsupported model duration")
     require(0 <= time(shot["trim"]) < shot["seconds"], "Invalid trim")
     check_playback(shot, shot, config)
-    require(shot["risk"] in ("low", "medium", "high"), "Invalid risk")
-    if shot["risk"] == "high":
+    require(settings.element_tables(state) or shot["risk"] in ("low", "medium", "high"), "Invalid risk")
+    if shot.get("risk") == "high" and not settings.element_tables(state):
         require(qa.detail(shot.get("fallback")), "Missing fallback")
     end_image = shot.get("end_image", False)
     require(type(end_image) is bool and (not end_image or state["end_frame"]),
@@ -250,6 +251,10 @@ def validate(shots, state, folder=None):
             count = check_shot(shot, state, previous, originals, face, folder)
             if strict:
                 check_direction(shot, originals, state)
+            if elements.needed(shot) and (settings.element_tables(state) or "elements" in shot):
+                elements.check(shot, settings.element_tables(state))
+            if settings.element_tables(state):
+                elements.check_subjects(shot)
             block = shot["block"]
             require(block not in blocks or previous["block"] == block, "Block must be contiguous")
             blocks[block] = blocks.get(block, 0) + count

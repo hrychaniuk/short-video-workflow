@@ -20,6 +20,7 @@ class Workflow(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         self.shot = short.load(short.ROOT / "tests/fixtures/clip.json")
+        del self.shot["elements"]
         for folder in ("styles", "workflow", "docs", "models", "library"):
             # A working copy can hold private references. Tests create their own.
             shutil.copytree(short.ROOT / folder, root / folder, ignore=shutil.ignore_patterns("private"))
@@ -29,6 +30,7 @@ class Workflow(unittest.TestCase):
         self.addCleanup(switch.stop)
         self.folder = root / "episodes/test"
         short.new(self.folder, "A to B", "ink", overrides={"duration": {"block": [1, 20]}}, image_review="agent")
+        support.without_tables(self.folder)
         self.state = short.load(self.folder / "state.json")
         self.style = short.load(self.folder / "style.json")
         def render_version(folder, state, target, inputs):
@@ -346,6 +348,17 @@ class Workflow(unittest.TestCase):
             self.assertEqual(set(archive.namelist()), {"START.md", "s01-start.png", "s01-motion.txt"})
             self.assertIn("trim 1 s", archive.read("START.md").decode())
             self.assertEqual(archive.read("s01-motion.txt"), self.prompt.read_bytes())
+
+    def test_author_accepted_frames_are_packed_without_image_reviews(self):
+        self.state["image_review"] = "author"
+        self.setup_export()
+        report = short.load(self.folder / "review.json")
+        report.update(frames={})
+        report.pop("continuity", None)
+        short.save(self.folder / "review.json", report)
+        self.record_review()
+        with short.ZipFile(short.pack(self.folder, [self.shot], self.state)) as archive:
+            self.assertEqual(set(archive.namelist()), {"START.md", "s01-start.png", "s01-motion.txt"})
 
     def test_no_false_handoff(self):
         self.setup_export()
