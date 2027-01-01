@@ -19,9 +19,9 @@ Use Node.js 24 and npm. Run `npm ci` in the repository root, then `npm run typec
 
 ## Configuration and episode scope
 
-Run `python3 short.py new ID "Brief"`. Optional arguments include --config PATH for a partial JSON override, --style, --video-style, --topic, --mode, --model, --genre and --duration. Root config.json is the baseline, episode values override it, then explicit flags win. Unknown configuration fields are errors. Use duration.default and duration.single_clip as planning targets. Only an explicit --duration imposes an exact total. Pick the matching typography preset for the output aspect before using captions. Coordinates scale proportionally within one aspect ratio.
+Run `python3 short.py new ID "Brief"`. Add `--reference FILE` for the author's look. The image is copied to media/anchor.* and recorded as anchor in style.json. The descriptive style fields start empty and the chosen profile keeps only its caption typography, so --video-style cannot be combined with it. Without a reference the style profile applies and the first approved image sets the palette. Other optional arguments include --config PATH for a partial JSON override, --style, --video-style, --topic, --mode, --model, --genre and --duration. Root config.json is the baseline, episode values override it, then explicit flags win. Unknown configuration fields are errors. Use duration.default and duration.single_clip as planning targets. Only an explicit --duration imposes an exact total. Pick the matching typography preset for the output aspect before using captions. Coordinates scale proportionally within one aspect ratio.
 
-`python3 short.py config ID` shows the frozen values and sources. Schema 2 stores them in state.json beside recorded decisions. Only the CLI writes this file. Editing global config.json cannot change an existing episode. Pre-schema-2 episodes fail closed. For a schema 2 board missing shows or reason, next returns write_board with affected IDs and fields. Fill those fields and the medium answer in place. Backfilled shots require accept_board again. Story and unchanged image approvals remain valid. Keep all local episode assets and versions under episodes/ID/. Use a new ID for new work. Promote generic components only after reuse across two different episodes.
+`python3 short.py config ID` shows the frozen values and sources. Schema 2 stores them in state.json beside recorded decisions. Only the CLI writes this file. Editing global config.json cannot change an existing episode. Pre-schema-2 episodes fail closed. New episodes record rules 2 in state.json. Sketches, view variety, places, requests, color checks and dated plan reviews apply only to them. Earlier schema 2 episodes have no rules field and keep their original gates and mode. Never add the field by hand. For such a schema 2 board missing shows or reason, next returns write_board with affected IDs and fields. Fill those fields and the medium answer in place. Backfilled shots require accept_board again. Story and unchanged image approvals remain valid. Keep all local episode assets and versions under episodes/ID/. Use a new ID for new work. Promote generic components only after reuse across two different episodes.
 
 ## Action contract
 
@@ -33,13 +33,16 @@ Commands below follow `python3 short.py`. Use the active episode ID, actual slot
 |---|---|
 | write_story | Complete facts.md and the selected story in concepts.md. Use workflow/facts.md and workflow/concepts.md. |
 | accept_story | Record `accept ID story --by user --words "Actual reply"` or an authorized agent decision. |
-| write_board | Plan in board.md, write the one ordered list in shots.json, and assess all questions in creative.json per [the review example](creative.json). |
-| accept_board | `accept ID board --by user --words "Actual reply"` updates only pending shots. Show the Ukrainian table and totals from status. The next JSON lists warning first for zero clips. Count each shot once by on_screen, including replays. Board validation precedes reference production. |
+| write_style | Describe the anchor and the author's words in the image, day, night and video fields of style.json. A run of five words shared with a file in styles/ is refused unless it comes from idea.md. |
+| write_board | Plan in board.md, write the one ordered list in shots.json, and assess all questions in creative.json per [the review example](creative.json). Record plan, the digest named in why, and cites for every answer. |
+| make_sketch | Draw every sheet at its path in sheets with the listed shots and attach the anchor. `sketch ID` binds the sheets to the plan digest. A sheet drawn for another plan is refused. |
+| accept_board | `accept ID board --by user --words "Actual reply"` requires the recorded sketch and updates only pending shots. Show the files in sketches, then the Ukrainian table, simplifications and totals from status. Any plan change reopens both the sketch and this decision. The next JSON lists warning first for zero clips. Count each shot once by on_screen, including replays. Board validation precedes reference production. |
 | make_reference | Complete refs.json, inspect actual evidence, then run `check ID`. This also checks media and layers. |
-| generate_image | `prepare ID s01-start` resolves files, visible parts and questions. Attach them. Follow workflow/usage.md for every call. Save an unused version such as media/s01-start-v01.png. |
-| inspect_image | Inspect actual pixels per workflow/reviewer.md. Write the version fields returned by next (path, plan, sha256) into review.json frames[SLOT] alongside reviewer, verdict and answers. Use [review.json](review.json) for answer structure. Preserve other slots. |
+| ask_reference | A real, specific object lacks a needed view. Ask the author for that one reference and add it to refs.json. |
+| generate_image | `prepare ID s01-start` resolves the anchor, masters, visible parts and questions. Attach them. Follow workflow/usage.md for every call. Save an unused version such as media/s01-start-v01.png and the request actually sent at the returned path, prompts/s01-start-v01.json. |
+| inspect_image | Inspect actual pixels per workflow/reviewer.md. Write the version fields returned by next (path, plan, sha256) into review.json frames[SLOT] alongside reviewer, verdict and answers. Use [review.json](review.json) for answer structure. Add [the measurements](#measured-image-checks) when next returns places or standard. Preserve other slots. |
 | reject_image or reject_clip | `reject ID SLOT FILE --reason "Observed defect"`. Repair directly within budget. Keep the old version. |
-| accept_image or accept_clip | `approve ID SLOT FILE --by agent --words "Evidence and rationale"`. Guided requires the real user decision. FILE is relative to the episode directory. |
+| accept_image or accept_clip | For an image run `compare ID SLOT` and show build/SLOT-vNN-compare.png, the reference on the left. Then `approve ID SLOT FILE --by user --words "Actual reply"`. Guided, the default, requires the real user decision for every image and clip. Use --by agent with a rationale only in a mode that permits it. FILE is relative to the episode directory. |
 | write_scene | Add an episode-local default export in scenes/NAME.tsx. Read the scene contract below. |
 | render_draft | `draft ID` compiles the edit and renders a scaled version with clearly marked stand-ins for external clips. |
 | inspect_draft or inspect_final | Watch the exact export. Save a review under draft or final in review.json following [the inspection instructions](../workflow/video.md). |
@@ -55,7 +58,7 @@ The configured correction budget counts repairs after the original. Use the same
 
 ## Shot contract
 
-Follow [the medium matrix](../workflow/board.md). Every shot needs shows and reason. real_motion requires clip. real_still allows still or clip. diagram allows graphic or still for exact numbers, comparisons or structure. Physical movement of a real subject in its setting belongs to Flow. The critical medium answer in creative.json must quote the actual brief from idea.md and cite existing shot IDs.
+Follow [the medium matrix](../workflow/board.md). Every shot needs shows and reason. Every original shot also needs angle and framing. real_motion requires clip. real_still allows still or clip. diagram allows graphic or still for exact numbers, comparisons or structure. Physical movement of a real subject in its setting belongs to Flow. The critical medium answer in creative.json must quote the actual brief from idea.md and cite existing shot IDs.
 
 Use [a graphic](shot.json) or [an original clip](../tests/fixtures/clip.json) as a field example. The clip example belongs in a larger block. A minimal still follows.
 
@@ -63,6 +66,7 @@ Use [a graphic](shot.json) or [an original clip](../tests/fixtures/clip.json) as
 {
   "id":"s01", "kind":"still", "block":"a", "on_screen":8, "captions":[],
   "shows":"real_still", "reason":"A slow push reveals the stationary disc texture.",
+  "angle":"front", "framing":"close",
   "frame":"A blue disc centered on a plain field.", "light":"day",
   "uses":[], "no_subject":"Simple isolated mark with no recurring identity.",
   "checks":{"Exactly one disc?":"critical"}, "motion":{"kind":"zoom","amount":0.08}
@@ -72,6 +76,39 @@ Use [a graphic](shot.json) or [an original clip](../tests/fixtures/clip.json) as
 Keep each block contiguous and inside duration.block. Each positive on_screen maps to a whole number of output frames. Captions are ordered local from/to seconds with Ukrainian text. Pillow wraps words using the frozen TTF, box_px and max_lines. Use [] for silence. Stills support zoom, push, pan or drift with optional amount and direction left or right. All shots support cut, fade or page-flip, and overlays with scene, props and optional from/to seconds.
 
 Only original clips use the generator model lengths and camera rules. Supply the full A-D map and destination. Omit end_image or set it false by default. Use true only for a precise endpoint. Omitted playback runs from trim to seconds. Explicit playback uses ordered objects like `{"from":0.5,"to":3.5,"rate":1,"reverse":false}`. The sum of source intervals divided by their rates must equal on_screen. Set reversible true on the original only after verifying that the action is reversible. Never reverse smoke, liquids or dust. Reuse an earlier original via source with its ID and the desired playback. The source supplies the frames and clip.
+
+### View, destination and plan review
+
+angle is front, three-quarter, side, rear, low, high or overhead. framing is wide, medium, close or detail. The camera movement is move.kind for a clip, motion for a still and locked for a graphic. A source replay inherits its original. More than two identical combinations in a row stop the board, as do fewer than three combinations across four or more shots.
+
+places is a list like `[{"item":"Cup","to":"On the tray, right of the plate"}]`. It is required whenever group B is filled. When only D is filled, supply places or no_places with a reason. Optional `simplified` is `{"removed":"...","why":"..."}`. It becomes mandatory when an approved clip or camera move is later dropped.
+
+creative.json stores plan, the digest of shots.json without video_prompt, and cites like `{"s01":{"angle":"front","move":"push","map.B":"slides"}}` in each answer. angle, framing and move must match exactly. Other text fields accept a quoted part. Explicit mentions of a camera move, angle or framing in seen are checked against the cited shots too.
+
+## Measured image checks
+
+Review records for images carry two measurements. Boxes are [x, y, width, height] in image pixels, at least 8 px per side.
+
+```json
+{
+  "space": {
+    "items": {"Cup": {"box":[80,700,120,150], "free":[420,690,200,190]}},
+    "keep": {"hero": [90,200,260,420]}
+  },
+  "standard": "sha256 returned by next in standard",
+  "materials": {
+    "paper": {"box":[20,20,60,60], "standard":[20,20,60,60]},
+    "table": {"box":[300,900,80,40], "standard":[280,910,80,40]},
+    "sleeve": {"box":[120,420,40,40], "standard":[150,400,40,40]}
+  }
+}
+```
+
+space applies to a start image whose shot has places. Each item box must fit inside its free area, and free may not touch keep or the place of another item. Otherwise the frame is rejected with NO_ROOM. materials holds three to five entries. The code averages each pair and compares CIE76 distance in Lab. A value above 8 rejects the frame with COLOR_DRIFT. Incomplete or stale marks return the frame to inspection without spending a correction.
+
+The color standard is the first approved image. Day and night light each keep their own, because the same material legitimately differs between them. Rejecting the standard passes the role to the next earliest approved image, and the remaining images need fresh measurements.
+
+The saved request must include every anchor and master listed by prepare. A file that matches a frame of another shot is refused with FOREIGN_FRAME, by content as well as by name. The same shot's start is allowed for its end image, the preceding frame for a continue start, and an approved frame for an exact copy. Storyboard sketches are refused everywhere. The record is a declaration. The code cannot see what an external generator actually received.
 
 ## Remotion contract
 
@@ -124,7 +161,7 @@ Lookup checks episode refs.json, then library/private/ID.json in the same keyed 
 }
 ```
 
-Give each input one role. Geometry, pose, style and explicitly required entries need a local image. Text-only subject and motion cards may describe creative details. Keep episode-specific references in media/. Reuse existing private cards when appropriate. A style profile's optional anchor follows the same paths. Paths starting library/ resolve from the repo root. Source references, usage.json and reviews stay out of the ZIP. Back up the ignored local files separately.
+Give each input one role. Geometry, pose, style and explicitly required entries need a local image. Text-only subject and motion cards may describe creative details. Keep episode-specific references in media/. Name them so they do not start like a slot, for example cup-sheet.png. Reuse existing private cards when appropriate. A style profile's optional anchor follows the same paths. Paths starting library/ resolve from the repo root. Source references, usage.json and reviews stay out of the ZIP. Back up the ignored local files separately.
 
 ## Topic checks
 

@@ -12,6 +12,7 @@ import typography
 import json
 import re
 from pathlib import Path
+import shutil
 from zipfile import ZipFile
 
 from workflow import topics
@@ -47,7 +48,7 @@ def load(path):
 
 
 def new(folder, idea, style=None, video_style=None, topic=None, mode=None, model=None,
-        duration=None, genre=None, overrides=None):
+        duration=None, genre=None, overrides=None, reference=None):
     config, origins = settings.resolve(ROOT, overrides, style=style, topic=topic, mode=mode, model=model, genre=genre)
     defaults = config["defaults"]
     style, topic, mode, model, genre = (defaults[k] for k in ("style", "topic", "mode", "model", "genre"))
@@ -58,16 +59,28 @@ def new(folder, idea, style=None, video_style=None, topic=None, mode=None, model
     look.update(video=motion["video"], video_style=motion["id"])
     for key in ("image", "day", "night", "video"):
         require(look[key].strip(), f"Empty style field {key}")
+    if reference is not None:
+        require(video_style is None, "Choose --reference or --video-style. The reference sets the whole look")
+        require(reference.is_file() and reference.suffix.lower() in qa.FORMATS,
+                "Expected a PNG, JPEG or WEBP reference image")
+        qa.decode(reference, frame=False)
+        anchor = "media/anchor" + reference.suffix.lower()
+        # The profile only lends its caption typography. The agent describes the look from the reference.
+        look.update(id="reference", video_style="reference", anchor=anchor, image="", day="", night="", video="")
     typography.check_safe_area(look["typography"], config["safe_area"])
     assets = typography.check(ROOT / "styles/fonts" / slug(style), look["typography"])
     profile = load(ROOT / "models" / (slug(model) + ".json"))
     require(mode in qa.MODES and (duration is None or duration > 0), "Check mode and duration")
     folder.mkdir(parents=True, exist_ok=False)
-    for directory in ("media", "prompts", "clips", "audio", "scenes"):
+    for directory in ("media", "sketches", "prompts", "clips", "audio", "scenes"):
         (folder / directory).mkdir()
+    source = {}
+    if reference is not None:
+        shutil.copyfile(reference, folder / anchor)
+        source = {"reference": dict(path=anchor, sha256=pipeline.file_hash(folder, anchor))}
     typography.freeze(folder, look["typography"], assets)
     save(folder / "style.json", look)
-    save(folder / "state.json", dict(schema=config["schema"], config=config, origins=origins,
+    save(folder / "state.json", dict(schema=config["schema"], rules=settings.RULES, config=config, origins=origins, **source,
          model=profile["model"], lengths=profile["lengths"], end_frame=profile["end_frame"],
          profile=model, mode=mode, genre=genre, topic=topic, duration=duration,
          board={}, prepared={}, approvals={}, approved={}, rejections={}, renders={}))
@@ -270,12 +283,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("styles")
-    for cmd in ("new", "config", "context", "check", "next", "accept", "prepare", "approve", "reject", "build", "draft", "final", "sheet", "review", "pack", "usage", "status"):
+    for cmd in ("new", "config", "context", "check", "next", "accept", "sketch", "prepare", "compare", "approve", "reject", "build", "draft", "final", "sheet", "review", "pack", "usage", "status"):
         p = sub.add_parser(cmd)
         p.add_argument("id", type=slug)
         if cmd == "new":
             p.add_argument("idea")
             p.add_argument("--config", type=Path)
+            p.add_argument("--reference", type=Path, metavar="FILE")
             p.add_argument("--style")
             p.add_argument("--video-style")
             p.add_argument("--topic", choices=topics.CHOICES)
@@ -285,7 +299,7 @@ def main():
             p.add_argument("--model", type=slug)
         if cmd == "accept":
             p.add_argument("target", choices=["story", "board", "draft", "final"])
-        if cmd in ("approve", "prepare", "reject", "sheet"):
+        if cmd in ("approve", "prepare", "compare", "reject", "sheet"):
             p.add_argument("slot")
         if cmd in ("approve", "reject"):
             p.add_argument("path")
@@ -312,7 +326,7 @@ def main():
     require(not folder.is_symlink(), "Expected a regular episode directory")
     if args.command == "new":
         new(folder, args.idea, args.style, args.video_style, args.topic, args.mode, args.model, args.duration, args.genre,
-            load(args.config) if args.config else None)
+            load(args.config) if args.config else None, args.reference)
         print(folder)
         return
     state = settings.episode(folder)
@@ -345,6 +359,12 @@ def main():
     if args.command == "reject":
         pipeline.review_slot(ROOT, folder, shots, state, args.slot, args.path, reason=args.reason)
         return
+    if args.command == "sketch":
+        print(*pipeline.record_sketch(ROOT, folder, shots, state), sep="\n")
+        return
+    if args.command == "compare":
+        print(pipeline.compare(ROOT, folder, shots, state, args.slot))
+        return
     if args.command == "prepare":
         print(json.dumps(prepare(folder, shots, state, args.slot), indent=2))
         return
@@ -367,7 +387,7 @@ def main():
     total = validate(shots, state, folder)
     if args.command == "check":
         pipeline.plan_hashes(folder, shots, state)
-        qa.references(ROOT, folder, shots)
+        pipeline.bindings(ROOT, folder, shots, state)
         print(f"{len(shots)} shots · duration {total:g} s")
         low, high = state["config"]["duration"]["usual"]
         if not low <= total <= high:

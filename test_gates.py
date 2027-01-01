@@ -1,0 +1,424 @@
+"""Every global gate must stop the exact failure it was written for."""
+import contextlib
+import io
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+
+import board
+import measure
+import pipeline as flow
+import quality as qa
+import settings
+import short
+from tests import support
+
+
+class Gates(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.tmp = Path(temp.name)
+        self.folder = self.tmp / "episodes/unit"
+        short.new(self.folder, "A to B", overrides={"duration": {"block": [1, 60]}})
+        self.state = settings.episode(self.folder)
+        clip = short.load(short.ROOT / "tests/fixtures/clip.json")
+        clip["map"] = dict(clip["map"], B="A cup slides to the right edge.", D="")
+        clip.update(captions=[], checks={"One cup?": "critical"},
+                    places=[dict(item="Cup", to="On the right half of the table")])
+        del clip["no_places"]
+        self.shots = [clip, dict(clip, id="s02", framing="close")]
+
+    def task(self):
+        return flow.next_action(short.ROOT, self.folder, self.state, self.shots)
+
+    def decide(self, stage):
+        flow.accept(short.ROOT, self.folder, self.shots, self.state, stage, "user", "+")
+
+    def story(self):
+        for name in ("facts.md", "concepts.md"):
+            (self.folder / name).write_text("A to B.")
+        self.decide("story")
+
+    def plan(self):
+        flow.save(self.folder / "shots.json", self.shots)
+        self.story()
+        support.review_plan(short.ROOT, self.folder, self.shots, self.state)
+        self.decide("board")
+
+    def cards(self):
+        return flow.bindings(short.ROOT, self.folder, self.shots, self.state)
+
+    def draw(self, key, color="blue", version=1, extra=()):
+        """Save an image with its request and a passing review, then return the task."""
+        path = f"media/{key}-v{version:02}.png"
+        Image.new("RGB", (720, 1280), color).save(self.folder / path)
+        shot = flow.by_slot(self.shots, key)
+        cards = self.cards()
+        support.save_request(self.folder, shot, key, self.state, cards, path, extra)
+        note = dict(flow.version_info(self.folder, shot, key, self.state, cards), verdict="pass", reviewer="self",
+                    answers={"One cup?": dict(answer="yes", seen="One cup on the left")})
+        self.note(key, support.mark(self.folder, shot, key, self.state, note))
+        return self.task()
+
+    def note(self, key, note):
+        report = qa.read_json(self.folder, "review.json")
+        report["frames"][key] = note
+        flow.save(self.folder / "review.json", report)
+
+    def change(self, key, **fields):
+        self.note(key, dict(qa.read_json(self.folder, "review.json")["frames"][key], **fields))
+        return self.task()
+
+    def approve(self, key, actor="user"):
+        flow.review_slot(short.ROOT, self.folder, self.shots, self.state, key,
+                         flow.current(self.folder, key), actor, "+")
+
+    def approve_first(self):
+        self.plan()
+        self.assertEqual(self.draw("s01-start")["action"], "accept_image")
+        self.approve("s01-start")
+
+    # Different views
+
+    def test_six_identical_views_stop(self):
+        self.story()
+        self.shots = [dict(self.shots[0], id=f"s{i:02}") for i in range(1, 7)]
+        support.write_creative(self.folder, self.shots)
+        task = self.task()
+        self.assertEqual(task["action"], "write_board")
+        self.assertIn("s01, s02, s03: same front + wide + locked", task["why"])
+
+    def test_four_shots_need_three_combinations(self):
+        shots = [dict(self.shots[0], id=f"s{i:02}", framing=framing)
+                 for i, framing in enumerate(("wide", "close", "wide", "close"), 1)]
+        with self.assertRaisesRegex(ValueError, "Need at least 3"):
+            board.validate(shots, self.state)
+        board.validate(shots[:3], self.state)
+        shots[3]["angle"] = "low"
+        board.validate(shots, self.state)
+
+    def test_view_fields_are_required_and_known(self):
+        for change, message in ((dict(framing=None), "add framing"), (dict(angle=None), "add angle"),
+                                (dict(framing="macro"), "Expected framing"), (dict(angle="odd"), "Expected angle")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
+                board.validate([dict(self.shots[0], **change)], self.state)
+
+    def test_dropped_camera_move_must_be_declared(self):
+        move = dict(kind="push", direction="inward", target="the cup", basis="Same image", coverage="visible-only")
+        moving = dict(self.shots[0], move=move)
+        moving["camera"] = qa.camera(moving)
+        self.shots = [moving]
+        self.plan()
+        locked = dict(moving, move={"kind": "locked"}, camera="Locked.")
+        with self.assertRaisesRegex(ValueError, "SIMPLIFIED"):
+            board.validate([locked], self.state)
+        self.shots = [dict(locked, simplified=dict(removed="Push toward the cup", why="The cup leaves the frame"))]
+        support.review_plan(short.ROOT, self.folder, self.shots, self.state)
+        text = flow.status(self.task())
+        self.assertIn("s01 спрощено · Push toward the cup · The cup leaves the frame", text)
+
+    def test_missing_side_is_drawn_or_requested(self):
+        def resolve(basis):
+            item = dict(basis=basis, views={})
+            flow.continuity.resolve_view("cup", item, dict(view="rear", surfaces=["rear"]), "s01", None)
+        with self.assertRaisesRegex(ValueError, "Draw a designed master"):
+            resolve("original")
+        with self.assertRaisesRegex(flow.continuity.NeedReference, "Ask the author"):
+            resolve("exact")
+        self.plan()
+        with patch.object(flow, "bindings", side_effect=flow.continuity.NeedReference("MISSING_VIEW cup")):
+            task = self.task()
+            self.assertEqual((task["action"], task["who"]), ("ask_reference", "user"))
+
+    # Sketch before approval
+
+    def test_sketch_is_bound_to_the_plan(self):
+        flow.save(self.folder / "shots.json", self.shots)
+        self.story()
+        support.write_creative(self.folder, self.shots)
+        task = self.task()
+        self.assertEqual(task["action"], "make_sketch")
+        self.assertEqual(task["sheets"], [dict(slot="sheet-01", path="sketches/sheet-01-v01.png", shots=["s01", "s02"])])
+        with self.assertRaisesRegex(ValueError, "STALE_SKETCH"):
+            self.decide("board")
+        support.draw_sketch(self.folder, self.shots)
+        flow.record_sketch(short.ROOT, self.folder, self.shots, self.state)
+        task = self.task()
+        self.assertEqual((task["action"], task["who"]), ("accept_board", "user"))
+        self.assertEqual(task["sketches"], ["sketches/sheet-01-v01.png"])
+        text = flow.status(task)
+        self.assertIn("Ескіз · sketches/sheet-01-v01.png", text)
+        self.assertIn("загальний, спереду, нерухома", text)
+        self.assertIn("Cup → On the right half of the table", text)
+        self.decide("board")
+        self.assertEqual(self.task()["action"], "generate_image")
+
+        self.shots[1]["end"] = "The cup stops at the edge."
+        support.write_creative(self.folder, self.shots)
+        self.assertEqual(self.task()["action"], "make_sketch")
+        with self.assertRaisesRegex(ValueError, "another plan"):
+            flow.record_sketch(short.ROOT, self.folder, self.shots, self.state)
+        support.draw_sketch(self.folder, self.shots)
+        flow.record_sketch(short.ROOT, self.folder, self.shots, self.state)
+        self.assertEqual(self.task()["action"], "accept_board")
+        with self.assertRaisesRegex(ValueError, "stale"):
+            flow.verify_plan(short.ROOT, self.folder, self.shots, self.state)
+
+    def test_more_than_six_shots_need_more_sheets(self):
+        shots = [dict(id=f"s{i:02}") for i in range(1, 9)]
+        sheets = list(flow.sketch_sheets(self.folder, shots))
+        self.assertEqual([len(s["shots"]) for s in sheets], [6, 2])
+
+    def test_sketch_never_enters_a_clean_frame(self):
+        self.plan()
+        shutil.copy(self.folder / "sketches/sheet-01-v01.png", self.folder / "media/layout.png")
+        for name in ("sketches/sheet-01-v01.png", "media/layout.png"):
+            task = self.draw("s01-start", extra=[name])
+            self.assertEqual(task["action"], "reject_image")
+            self.assertIn("SKETCH_INPUT", task["why"])
+
+    # Room for the action
+
+    def test_places_are_planned(self):
+        shot = dict(self.shots[0], places=[])
+        with self.assertRaisesRegex(ValueError, "where each moving item ends"):
+            board.validate([shot], self.state)
+        shot["map"] = dict(shot["map"], B="", D="Drops fall.")
+        with self.assertRaisesRegex(ValueError, "where each new item lands"):
+            board.validate([shot], self.state)
+        board.validate([dict(shot, no_places="Drops leave the frame")], self.state)
+
+    def test_item_without_room_stops(self):
+        self.plan()
+        self.assertEqual(self.draw("s01-start")["action"], "accept_image")
+        cases = ((dict(box=[0, 0, 300, 300], free=[400, 800, 200, 400]), {}, "needs 300x300"),
+                 (dict(box=[0, 0, 100, 100], free=[400, 800, 200, 400]), dict(Face=[550, 900, 100, 100]), "covers Face"))
+        for item, keep, message in cases:
+            task = self.change("s01-start", space=dict(items=dict(Cup=item), keep=keep))
+            self.assertEqual(task["action"], "reject_image")
+            self.assertIn("NO_ROOM", task["why"])
+            self.assertIn(message, task["why"])
+            with self.assertRaisesRegex(ValueError, "NO_ROOM"):
+                self.approve("s01-start")
+
+    def test_missing_marks_return_to_inspection(self):
+        self.plan()
+        self.draw("s01-start")
+        for space in (None, dict(items={}, keep={}), dict(items=dict(Cup=dict(box=[0, 0, 10, 10])), keep={}),
+                      dict(items=dict(Cup=dict(box=[0, 0, 10, 10], free=[700, 0, 100, 100])), keep={})):
+            task = self.change("s01-start", space=space)
+            self.assertEqual(task["action"], "inspect_image")
+            self.assertEqual(task["places"], self.shots[0]["places"])
+
+    def test_two_items_cannot_share_one_place(self):
+        shot = dict(places=[dict(item="Cup"), dict(item="Jug")], views={})
+        row = dict(box=[0, 0, 50, 50], free=[100, 100, 60, 60])
+        path = self.tmp / "frame.png"
+        Image.new("RGB", (300, 300)).save(path)
+        with self.assertRaisesRegex(ValueError, "covers Cup"):
+            measure.check_space(path, shot, dict(space=dict(items=dict(Cup=row, Jug=row), keep={})), "s01-start")
+
+    # Author approval
+
+    def test_every_image_waits_for_the_author_beside_the_reference(self):
+        self.assertEqual(self.state["mode"], "guided")
+        self.approve_first()
+        task = self.draw("s02-start")
+        self.assertEqual((task["action"], task["who"]), ("accept_image", "user"))
+        self.assertEqual(task["show"], ["media/s01-start-v01.png", "media/s02-start-v01.png"])
+        self.assertIn("Показати поруч", flow.status(task))
+        with self.assertRaisesRegex(ValueError, "user approval required"):
+            self.approve("s02-start", actor="agent")
+        sheet = flow.compare(short.ROOT, self.folder, self.shots, self.state, "s02-start")
+        with Image.open(sheet) as image:
+            self.assertEqual(image.size, (720*2 + 16, 1280))
+
+    # Look
+
+    def reference(self):
+        picture = self.tmp / "look.PNG"
+        Image.new("RGB", (400, 300), "navy").save(picture)
+        self.folder = self.tmp / "episodes/look"
+        short.new(self.folder, "A to B", reference=picture, overrides={"duration": {"block": [1, 60]}})
+        self.state = settings.episode(self.folder)
+
+    def describe(self, **fields):
+        style = qa.read_json(self.folder, "style.json")
+        style.update(dict(image="Flat navy paper cut-outs.", day="Soft noon sun.", night="One lamp.",
+                          video="Paper pieces slide."), **fields)
+        flow.save(self.folder / "style.json", style)
+
+    def test_reference_becomes_the_anchor(self):
+        self.reference()
+        style = qa.read_json(self.folder, "style.json")
+        self.assertEqual((style["anchor"], style["image"]), ("media/anchor.png", ""))
+        self.story()
+        self.assertEqual(self.task()["action"], "write_style")
+        self.describe(image="Navy shapes. Three line weights: the heaviest for the outer silhouette.")
+        task = self.task()
+        self.assertEqual(task["action"], "write_style")
+        self.assertIn("from ink", task["why"])
+        self.describe(anchor=None)
+        self.assertIn("style anchor", self.task()["why"])
+        self.describe(anchor="media/anchor.png")
+        self.plan()
+        packet = flow.prepare(short.ROOT, self.folder, self.shots, self.state, "s01-start")
+        self.assertEqual(packet["attach"], ["media/anchor.png"])
+        self.assertEqual(packet["request"], "prompts/s01-start-v01.json")
+        self.draw("s01-start")
+        flow.save(self.folder / packet["request"], dict(prompt="No anchor", attach=[]))
+        task = self.task()
+        self.assertEqual(task["action"], "reject_image")
+        self.assertIn("drawn without media/anchor.png", task["why"])
+
+    def test_bad_reference_creates_nothing(self):
+        bad = self.tmp / "bad.png"
+        bad.write_text("not an image")
+        target = self.tmp / "episodes/bad"
+        for path, video in ((bad, None), (self.tmp / "missing.png", None), (bad, "ink")):
+            with self.assertRaises(ValueError):
+                short.new(target, "A", reference=path, video_style=video)
+            self.assertFalse(target.exists())
+
+    def test_frame_of_another_shot_stops(self):
+        self.approve_first()
+        shutil.copy(self.folder / "media/s01-start-v01.png", self.folder / "media/renamed.png")
+        for version, name in enumerate(("media/s01-start-v01.png", "media/renamed.png"), 1):
+            task = self.draw("s02-start", "navy", version, extra=[name])
+            self.assertEqual(task["action"], "reject_image")
+            self.assertIn("FOREIGN_FRAME", task["why"])
+            with self.assertRaisesRegex(ValueError, "FOREIGN_FRAME"):
+                self.approve("s02-start")
+
+    def test_frame_cannot_hide_among_references(self):
+        self.approve_first()
+        self.shots[1].update(uses=["pose"], views={})
+        flow.save(self.folder / "refs.json", {"pose": dict(role="pose", description="Cup pose", path="media/s01-start-v01.png")})
+        with self.assertRaisesRegex(ValueError, "FOREIGN_FRAME"):
+            self.cards()
+
+    def test_allowed_frame_inputs(self):
+        self.approve_first()
+        first = "media/s01-start-v01.png"
+        shot = self.shots[1]
+        flow.check_inputs(self.folder, self.shots[0], "s01-end", [first])
+        flow.check_inputs(self.folder, dict(shot, start="continue"), "s02-start", [first])
+        with self.assertRaisesRegex(ValueError, "FOREIGN_FRAME"):
+            flow.check_inputs(self.folder, dict(shot, start="continue"), "s02-end", [first])
+        self.draw("s02-start")
+        flow.save(self.folder / "prompts/s02-start-v01.json", dict(copy=first))
+        self.assertEqual(self.task()["action"], "accept_image")
+        Image.new("RGB", (720, 1280), "red").save(self.folder / "media/s02-start-v01.png")
+        with self.assertRaisesRegex(ValueError, "exact bytes"):
+            version = dict(path="media/s02-start-v01.png")
+            flow.check_request(self.folder, shot, "s02-start", self.state, self.cards(), version)
+
+    def test_color_drift_stops(self):
+        self.approve_first()
+        self.assertEqual(self.state["standards"]["day"]["path"], "media/s01-start-v01.png")
+        task = self.draw("s02-start", (0, 0, 190))
+        self.assertEqual(task["action"], "reject_image")
+        self.assertIn("COLOR_DRIFT Delta E above 8", task["why"])
+        with self.assertRaisesRegex(ValueError, "COLOR_DRIFT"):
+            self.approve("s02-start")
+        self.assertEqual(self.draw("s02-start", (0, 0, 250), 2)["action"], "accept_image")
+
+    def test_color_needs_three_to_five_materials(self):
+        self.approve_first()
+        self.draw("s02-start", (0, 0, 250))
+        marks = qa.read_json(self.folder, "review.json")["frames"]["s02-start"]["materials"]
+        row = marks["field"]
+        for value in (dict(list(marks.items())[:2]), {f"part {i}": row for i in range(6)}):
+            task = self.change("s02-start", materials=value)
+            self.assertEqual(task["action"], "inspect_image")
+            self.assertEqual(task["standard"], self.state["standards"]["day"])
+
+    def test_standard_follows_rejection_and_light(self):
+        self.approve_first()
+        self.draw("s02-start", (0, 0, 250))
+        self.approve("s02-start")
+        flow.review_slot(short.ROOT, self.folder, self.shots, self.state, "s01-start",
+                         "media/s01-start-v01.png", reason="Author wants a warmer table")
+        self.assertEqual(self.state["standards"]["day"]["path"], "media/s02-start-v01.png")
+        self.assertIsNone(flow.standard(self.folder, self.state, dict(light="night")))
+
+    def test_delta_matches_known_lab_values(self):
+        for rgb, expected in (((255, 255, 255), (100, 0, 0)), ((255, 0, 0), (53.24, 80.09, 67.20)),
+                              ((0, 0, 255), (32.30, 79.19, -107.86))):
+            for got, want in zip(measure.lab(rgb), expected):
+                self.assertAlmostEqual(got, want, delta=0.05)
+        self.assertEqual(measure.delta((9, 9, 9), (9, 9, 9)), 0)
+
+    # Plan review
+
+    def test_review_older_than_the_plan_stops(self):
+        self.plan()
+        self.assertEqual(self.task()["action"], "generate_image")
+        self.shots[0]["end"] = "The cup falls."
+        task = self.task()
+        self.assertEqual(task["action"], "write_board")
+        self.assertIn("STALE_REVIEW", task["why"])
+        with self.assertRaisesRegex(ValueError, "STALE_REVIEW"):
+            self.decide("board")
+        self.shots[0].update(end="The disc remains visible.", video_prompt="prompts/s01-video-v01.txt")
+        self.assertEqual(self.task()["action"], "generate_image")
+
+    def test_review_must_match_the_plan(self):
+        self.story()
+        seen = '"A to B" in s01'
+        def answer(text=seen, **fields):
+            return dict(answer="yes", seen=text, cites={"s01": fields} if fields else {})
+        cases = (("opening", answer(), "cite plan fields"),
+                 ("opening", answer(angle="low"), "s01.angle is 'front' in the plan"),
+                 ("motion", answer(move="orbit"), "s01.move is 'locked' in the plan"),
+                 ("motion", answer(angle="front"), "motion: cite move"),
+                 ("variety", answer(move="locked"), "variety: cite angle"),
+                 ("opening", answer(lens="long"), "has no field lens"),
+                 ("opening", answer("A camera orbit reveals the cup", angle="front"), "names move orbit"),
+                 ("opening", answer("A low-angle shot of the cup", angle="front"), "names angle low"))
+        for name, row, message in cases:
+            with self.subTest(message=message):
+                support.write_creative(self.folder, self.shots, **{name: row})
+                with self.assertRaisesRegex(ValueError, message):
+                    flow.plan_hashes(self.folder, self.shots, self.state)
+        support.write_creative(self.folder, self.shots, opening=answer(frame="blue disc", **{"map.B": "slides"}))
+        flow.plan_hashes(self.folder, self.shots, self.state)
+
+    # Earlier episodes
+
+    def test_earlier_episode_keeps_its_gates(self):
+        del self.state["rules"]
+        for shot in self.shots:
+            del shot["angle"], shot["framing"], shot["places"]
+        self.story()
+        support.review_plan(short.ROOT, self.folder, self.shots, self.state)
+        self.assertEqual(self.task()["action"], "accept_board")
+        self.decide("board")
+        self.assertEqual(self.task()["action"], "generate_image")
+        self.assertNotIn("sketch", self.state)
+
+    def test_cli_creates_and_reports(self):
+        picture = self.tmp / "ref.webp"
+        Image.new("RGB", (400, 300), "navy").save(picture)
+        def run(*args):
+            with patch("sys.argv", ["short.py", *args]), contextlib.redirect_stdout(io.StringIO()) as out:
+                short.main()
+            return out.getvalue()
+        with patch.object(short, "ROOT", self.tmp):
+            for name in ("styles", "workflow", "models"):
+                shutil.copytree(Path(short.__file__).parent / name, self.tmp / name)
+            shutil.copy(Path(short.__file__).parent / "config.json", self.tmp)
+            run("new", "made", "A to B", "--reference", str(picture))
+            self.assertTrue((self.tmp / "episodes/made/media/anchor.webp").is_file())
+            self.assertIn("Заповнити факти", run("status", "made"))
+            with self.assertRaises(ValueError):
+                run("sketch", "made")
+
+
+if __name__ == "__main__":
+    unittest.main()

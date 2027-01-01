@@ -186,7 +186,55 @@ def assess(note, planned, label):
                     f"{label}: unresolved {level} check {q}")
 
 
-def assess_creative(note, brief, shots):
+CAMERA_WORDS = "push|pull|pan|tilt|track|orbit|reverse|rise|zoom|drift|lock"
+NAMED = {
+    "move": (rf"\bcamera\s+({CAMERA_WORDS})\w*", rf"\b({CAMERA_WORDS})\w*[- ](?:shot|camera|move)\b"),
+    "angle": (r"\b(front|three-quarter|side|rear|low|high|overhead)[- ](?:angle|view|shot)\b",),
+    "framing": (r"\b(wide|medium|close|detail)[- ](?:shot|up|framing|view)\b",),
+}
+
+
+def cited(shot, seen, field):
+    """Read a cited field. The effective view also covers stills, graphics and replays."""
+    if field in seen:
+        return seen[field]
+    value = shot
+    for part in field.split("."):
+        value = value[int(part)] if isinstance(value, list) else value[part]
+    return value
+
+
+def check_cites(name, row, shots, views):
+    """Claims about the plan must match shots.json, both as cited fields and in prose."""
+    cites = row.get("cites")
+    require(isinstance(cites, dict) and cites and all(isinstance(v, dict) and v for v in cites.values()),
+            f"{name}: cite plan fields as cites {{shot: {{field: value}}}}")
+    by_id = {shot["id"]: shot for shot in shots}
+    for sid, fields in cites.items():
+        require(sid in by_id, f"{name}: {sid} is not in shots.json")
+        for field, claim in fields.items():
+            try:
+                actual = cited(by_id[sid], views[sid], field)
+            except (KeyError, IndexError, ValueError, TypeError) as error:
+                raise ValueError(f"{name}: {sid} has no field {field}") from error
+            quoted = (field not in views[sid] and isinstance(actual, str) and detail(claim) and claim in actual)
+            require(quoted or (claim == actual and type(claim) is type(actual)),
+                    f"{name}: {sid}.{field} is {actual!r} in the plan, the review says {claim!r}")
+    for field, patterns in NAMED.items():
+        for pattern in patterns:
+            for word in re.findall(pattern, row["seen"].lower()):
+                word = "locked" if word == "lock" else word
+                require(any(views[sid][field] == word for sid in cites),
+                        f"{name}: the text names {field} {word}, absent from the cited shots")
+    used = {field for fields in cites.values() for field in fields}
+    for field in {"variety": ("angle", "move"), "motion": ("move",)}.get(name, ()):
+        require(field in used, f"{name}: cite {field}")
+
+
+def assess_creative(note, brief, shots, plan=None, views=None):
+    """Plan is the digest of the reviewed shots. Episodes before rules 2 pass none."""
+    require(plan is None or note.get("plan") == plan,
+            "STALE_REVIEW: creative.json is older than the plan. Review shots.json again and record plan " + str(plan))
     require("medium" in note.get("answers", {}), "Add answers.medium to creative.json with a brief quote and shot IDs")
     assess(note, CREATIVE, "creative")
     seen = note["answers"]["medium"]["seen"]
@@ -195,6 +243,9 @@ def assess_creative(note, brief, shots):
             "medium: quote the author's words from idea.md")
     ids = set(re.findall(r"\bs[0-9]{2,}\b", seen))
     require(ids and ids <= {sh["id"] for sh in shots}, "medium: name the relevant shot IDs from shots.json")
+    if plan is not None:
+        for name, row in note["answers"].items():
+            check_cites(name, row, shots, views)
 
 
 def decision(state, stage, actor, words):

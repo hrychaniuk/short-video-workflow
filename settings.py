@@ -16,6 +16,14 @@ FIELDS = {
 }
 
 
+# Episodes record the rules they started with. Later gates never reopen earlier work.
+RULES = 2
+
+
+def strict(state):
+    return state.get("rules", 1) >= 2
+
+
 def number(value):
     return type(value) in (int, float) and math.isfinite(value)
 

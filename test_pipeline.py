@@ -14,6 +14,7 @@ import quality as qa
 import renderer
 import settings
 import short
+from tests import support
 
 
 class Pipeline(unittest.TestCase):
@@ -24,11 +25,11 @@ class Pipeline(unittest.TestCase):
         short.new(self.folder, "A to B")
         self.state = settings.episode(self.folder)
         self.a = dict(id="s01", kind="still", shows="real_still", reason="Study the color",
-                      block="a", on_screen=4, captions=[], frame="Blue disc",
+                      angle="front", framing="wide", block="a", on_screen=4, captions=[], frame="Blue disc",
                       light="day", checks={"One disc?":"critical"}, uses=[], no_subject="Simple mark", motion="zoom")
         self.b = dict(self.a, id="s02", frame="Red disc")
         self.graphic = dict(id="s01", kind="graphic", block="a", on_screen=8, captions=[],
-                            shows="diagram", reason="Compare two sizes", scene="Example", props={})
+                            shows="diagram", reason="Compare two sizes", angle="front", framing="wide", scene="Example", props={})
         self.shots = [self.a, self.b]
 
     def task(self):
@@ -40,9 +41,12 @@ class Pipeline(unittest.TestCase):
     def plan(self):
         for name in ("facts.md", "concepts.md"):
             (self.folder / name).write_text("A to B.")
-        shutil.copy(short.ROOT / "docs/creative.json", self.folder)
         self.decide("story")
+        self.review()
         self.decide("board")
+
+    def review(self):
+        support.review_plan(short.ROOT, self.folder, self.shots, self.state)
 
     def image(self, key, version=1):
         path = f"media/{key}-v{version:02}.png"
@@ -54,12 +58,16 @@ class Pipeline(unittest.TestCase):
         task = self.task()
         self.assertEqual(task["action"], "inspect_image")
         report = qa.read_json(self.folder, "review.json")
-        report["frames"][key] = dict(verdict="pass", reviewer="self",
+        shot = flow.by_slot(self.shots, key)
+        note = dict(verdict="pass", reviewer="self",
             answers={"One disc?":dict(answer="yes", seen="One disc in the center")},
             **{k: task[k] for k in ("path", "plan", "sha256")})
+        report["frames"][key] = support.mark(self.folder, shot, key, self.state, note)
+        cards = flow.bindings(short.ROOT, self.folder, self.shots, self.state)
+        support.save_request(self.folder, shot, key, self.state, cards, path)
         flow.save(self.folder / "review.json", report)
         self.assertEqual(self.task()["action"], "accept_image")
-        flow.review_slot(short.ROOT, self.folder, self.shots, self.state, key, path, "agent", "Verified")
+        flow.review_slot(short.ROOT, self.folder, self.shots, self.state, key, path, "user", "+")
 
     def test_medium_matrix_and_zero_clip_warning(self):
         for scene in ("LayerRig", "Example"):
@@ -68,6 +76,8 @@ class Pipeline(unittest.TestCase):
         self.shots = [self.graphic]
         self.plan()
         self.graphic["props"]["height"] = 120
+        self.assertEqual(self.task()["action"], "write_board")
+        self.review()
         task = self.task()
         self.assertEqual(task["action"], "accept_board")
         self.assertEqual(next(iter(task)), "warning")
@@ -77,6 +87,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(task["totals"]["Flow"], dict(shots=0, seconds=0))
         clip = short.load(short.ROOT / "tests/fixtures/clip.json")
         self.shots = [clip, self.b, dict(self.graphic, id="s03", on_screen=3)]
+        self.review()
         task = self.task()
         self.assertNotIn("warning", task)
         self.assertIn(clip["map"]["D"], flow.status(task))
@@ -96,7 +107,15 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(task["action"], "write_board")
             self.assertIn("medium", task["why"])
 
+    def old_episode(self):
+        """Episodes created before rules 2 have no marker and keep their original gates."""
+        del self.state["rules"]
+        flow.save(self.folder / "state.json", self.state)
+        for shot in self.shots:
+            del shot["angle"], shot["framing"]
+
     def test_schema_two_backfill_reopens_only_board_approval(self):
+        self.old_episode()
         self.plan()
         self.submit("s01-start")
         self.submit("s02-start")
@@ -261,6 +280,8 @@ class Pipeline(unittest.TestCase):
         self.submit("s02-start")
         keep = self.state["board"]["s02"].copy()
         self.a["captions"] = [{"from":0,"to":1,"text":"Зміна"}]
+        self.assertEqual(self.task()["action"], "write_board")
+        self.review()
         self.assertEqual(self.task()["action"], "accept_board")
         self.decide("board")
         self.assertEqual(self.state["board"]["s02"], keep)
@@ -270,6 +291,7 @@ class Pipeline(unittest.TestCase):
         self.decide("story")
         self.assertEqual(self.task()["action"], "render_draft")
         self.b["frame"] = "Green disc"
+        self.review()
         self.decide("board")
         self.assertEqual(self.task()["slot"], "s02-start")
         self.assertEqual(self.task()["action"], "inspect_image")
@@ -297,6 +319,7 @@ class Pipeline(unittest.TestCase):
         (self.folder / "scenes/Example.tsx").write_text("export default () => null")
         self.assertEqual(self.task()["action"], "render_draft")
         self.graphic["layers"] = ["a"]
+        self.review()
         self.decide("board")
         self.assertEqual(self.task()["action"], "make_reference")
         item = dict(role="layer", path="media/part.png", anchor=[2,2], pivot=[1,1])

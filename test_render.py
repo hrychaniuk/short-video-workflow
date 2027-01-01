@@ -30,15 +30,15 @@ class RenderTest(unittest.TestCase):
 export default ({props,progress}) => <div style={{width:'100%',height:'100%',
   background:progress===1 ? props.last : props.color}}/>;
 """)
-            base = dict(kind="graphic", shows="diagram", reason="Compare color fields",
+            base = dict(kind="graphic", shows="diagram", reason="Compare color fields", angle="front",
                         block="a", scene="Field", captions=[], on_screen=3)
             shots = [
-                dict(base, id="s01", transition="fade", props=dict(color="#ffc000", last="#ff0000"),
+                dict(base, id="s01", framing="wide", transition="fade", props=dict(color="#ffc000", last="#ff0000"),
                      captions=[{"from":0,"to":1,"text":"Титр"}],
                      overlays=[dict(scene="Counter",props={"x":24,"y":24,"from":0,"to":88}),
                                dict(scene="Label",props={"x":24,"y":64,"text":"88"})]),
-                dict(base, id="s02", transition="fade", props=dict(color="#0000ff",last="#0000ff")),
-                dict(base, id="s03", transition="page-flip", props=dict(color="#00ff00",last="#00ff00"),
+                dict(base, id="s02", framing="medium", transition="fade", props=dict(color="#0000ff",last="#0000ff")),
+                dict(base, id="s03", framing="close", transition="page-flip", props=dict(color="#00ff00",last="#00ff00"),
                      on_screen=2),
             ]
             # Separate pure tones make the bed measurable even while the voice track plays.

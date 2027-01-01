@@ -8,5 +8,5 @@
   "images": {"min_width": 720},
   "corrections": {"max_per_item": 2},
   "audio": {"music_db": -18, "music_under_voice_db": -26, "clip_audio": false},
-  "defaults": {"mode": "assisted", "style": "ink", "model": "flow", "genre": "explainer", "topic": "general"}
+  "defaults": {"mode": "guided", "style": "ink", "model": "flow", "genre": "explainer", "topic": "general"}
 }

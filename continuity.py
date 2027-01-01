@@ -3,6 +3,20 @@ from collections import Counter
 import re
 
 
+class NeedReference(ValueError):
+    """Only the author can supply the missing side of a real, specific object."""
+
+
+def demand_view(condition, item, message):
+    if condition:
+        return
+    if item.get("basis") == "exact":
+        raise NeedReference(message + ". Ask the author for a reference of this real object")
+    if item.get("basis") == "original":
+        message += ". Draw a designed master with the needed angles first"
+    raise ValueError(message)
+
+
 def demand(condition, message):
     if not condition:
         raise ValueError(message)
@@ -24,23 +38,23 @@ def resolve_view(key, item, step, sid, inspect_file):
     name = step.get("view")
     tag = f"{sid}/{key}/{name}"
     views = item.get("views", {})
-    demand(identifier(name) and isinstance(views, dict) and name in views,
-           f"MISSING_VIEW {tag}: select an inspected master")
+    demand_view(identifier(name) and isinstance(views, dict) and name in views, item,
+                f"MISSING_VIEW {tag}: select an inspected master")
     parts = item.get("parts")
     demand(isinstance(parts, dict) and parts and
            all(identifier(k) and text(v) for k, v in parts.items()), f"NO_PARTS {tag}")
     view = views[name]
-    demand(isinstance(view, dict) and text(view.get("path")) and text(view.get("region")),
-           f"NO_MASTER {tag}: supply a file and the relevant area")
+    demand_view(isinstance(view, dict) and text(view.get("path")) and text(view.get("region")), item,
+                f"NO_MASTER {tag}: supply a file and the relevant area")
     required = step.get("surfaces")
-    demand(surfaces(required) and surfaces(view.get("surfaces"))
-           and set(required) <= set(view["surfaces"]),
-           f"UNCOVERED_SURFACE {tag}: need evidence of {required}")
+    demand(surfaces(required), f"{tag}: list the required surfaces")
+    demand_view(surfaces(view.get("surfaces")) and set(required) <= set(view["surfaces"]), item,
+                f"UNCOVERED_SURFACE {tag}: need evidence of {required}")
     source = view.get("source")
-    demand(item.get("basis") in ("exact", "original") and
-           (source in ("observed", "verified-model", "verified-drawing") or
-            (source == "designed" and item["basis"] == "original")),
-           f"UNKNOWN_GEOMETRY {tag}: verify the actual surface or change the shot")
+    demand_view(item.get("basis") in ("exact", "original") and
+                (source in ("observed", "verified-model", "verified-drawing") or
+                 (source == "designed" and item["basis"] == "original")), item,
+                f"UNKNOWN_GEOMETRY {tag}: verify the actual surface or change the shot")
     visible, hidden = view.get("visible"), view.get("hidden", {})
     demand(isinstance(visible, dict) and visible and all(text(v) for v in visible.values())
            and isinstance(hidden, dict) and all(text(v) for v in hidden.values())

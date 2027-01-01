@@ -4,6 +4,8 @@
   "kind": "graphic",
   "shows": "diagram",
   "reason": "Compare the exact values of A and B on a common scale.",
+  "angle": "front",
+  "framing": "wide",
   "on_screen": 8,
   "captions": [{"from": 0, "to": 4, "text": "Порівняймо значення"}],
   "scene": "Compare",

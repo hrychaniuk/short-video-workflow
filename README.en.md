@@ -12,15 +12,17 @@ To resume, open the same local checkout and name the episode. The agent checks r
 
 | Mode | Your decisions |
 |---|---|
-| Assisted, default | Story, board, draft and final |
-| Guided | Every acceptance, including inspected images and clips |
+| Guided, default | Every acceptance, including each image and clip |
+| Assisted | Story, board, draft and final |
 | Autonomous | Only actual blockers and actions requiring explicit permission |
 
 Pointing out a defect requests a focused repair within the configured budget. The agent keeps accepted elements intact. At the limit it continues independent work and returns with a specific alternative. Inspection-only requests never initiate drawing.
 
 ## How shots become a video
 
-At board approval the agent shows what each shot depicts, who makes it, and total shots and screen seconds per tool. With zero Flow clips, the warning comes first.
+A reference image sets the look of the whole video. Before board approval the agent draws a sheet of rough sketches covering every shot. Any plan change needs a new sketch and a new approval. Each new image is shown beside the reference.
+
+With the sketch the agent shows what each shot depicts, its angle, where moving items end, anything that was simplified and why, who makes it, and total shots and screen seconds per tool. With zero Flow clips, the warning comes first.
 
 | What the viewer sees | Who makes it |
 |---|---|
@@ -44,9 +46,10 @@ flowchart TD
     T -- Physical action or viewpoint change --> C[Flow clip with a full start image]
     T -- Gentle motion over a still --> A[Remotion still]
     T -- Numbers or structure --> G[Remotion diagram]
-    A --> P{Board accepted?}
-    G --> P
-    C --> P
+    A --> SK[Sketch every shot on one sheet]
+    G --> SK
+    C --> SK
+    SK --> P{Sketch and board accepted?}
     P -- Revise affected shots --> B
     P -- Yes --> M[Check needed views and transparent layers]
     M --> Q{Generated frames needed?}

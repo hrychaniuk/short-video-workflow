@@ -18,6 +18,64 @@ KINDS = {
 }
 
 
+ANGLES = ("front", "three-quarter", "side", "rear", "low", "high", "overhead")
+FRAMINGS = ("wide", "medium", "close", "detail")
+MAX_RUN = 2
+
+
+def view(shot, shots):
+    """The angle, framing and camera movement actually seen, including replays."""
+    if "source" in shot:
+        shot = next(s for s in shots if s["id"] == shot["source"])
+    move = "locked"
+    if shot["kind"] == "clip":
+        move = shot["move"]["kind"]
+    elif shot["kind"] == "still":
+        move = shot["motion"]["kind"] if isinstance(shot["motion"], dict) else shot["motion"]
+    return dict(angle=shot["angle"], framing=shot["framing"], move=move)
+
+
+def check_direction(shot, originals, state):
+    """Record the view, each destination and anything cut from the author's intent."""
+    if "source" in shot:
+        source = originals[shot["source"]]
+        require(all(shot.get(k, source[k]) == source[k] for k in ("angle", "framing")),
+                "A replay keeps the angle and framing of its source")
+    else:
+        require(shot["angle"] in ANGLES, "Expected angle: " + ", ".join(ANGLES))
+        require(shot["framing"] in FRAMINGS, "Expected framing: " + ", ".join(FRAMINGS))
+    cut = shot.get("simplified")
+    require(cut is None or (isinstance(cut, dict) and all(qa.detail(cut.get(k)) for k in ("removed", "why"))),
+            "simplified needs removed and why")
+    before = state.get("board", {}).get(shot["id"], {})
+    move = view(shot, [*originals.values(), shot])["move"]
+    require(cut or not ((before.get("kind") == "clip" and shot["kind"] != "clip") or
+                        (before.get("move", "locked") != "locked" and move == "locked")),
+            f"SIMPLIFIED: the approved plan had {before.get('kind')} with {before.get('move')}. "
+            "Restore it or tell the author in simplified what was removed and why")
+    if shot["kind"] != "clip" or "source" in shot:
+        return
+    places = shot.get("places", [])
+    require(isinstance(places, list) and all(isinstance(p, dict) and qa.detail(p.get("item"))
+            and qa.detail(p.get("to")) for p in places), "Each of places needs item and to")
+    require(len({p["item"] for p in places}) == len(places), "Name each item in places once")
+    if shot["map"]["B"].strip():
+        require(places, "State in places where each moving item ends")
+    elif shot["map"]["D"].strip():
+        require(places or qa.detail(shot.get("no_places")),
+                "State in places where each new item lands, or explain no_places")
+
+
+def check_variety(shots):
+    views = [tuple(view(shot, shots).values()) for shot in shots]
+    for index in range(MAX_RUN, len(views)):
+        run = views[index-MAX_RUN:index+1]
+        require(len(set(run)) > 1, ", ".join(s["id"] for s in shots[index-MAX_RUN:index+1]) +
+                f": same {' + '.join(run[0])}. Use one combination for at most {MAX_RUN} shots in a row")
+    require(len(views) < 4 or len(set(views)) >= 3,
+            f"{len(views)} shots use {len(set(views))} combinations of angle, framing and move. Need at least 3")
+
+
 def time(value):
     require(settings.number(value), "Expected finite seconds")
     return Fraction(str(value))
@@ -157,10 +215,14 @@ def check_shot(shot, state, previous, originals, face):
 def validate(shots, state, folder=None):
     require(isinstance(shots, list) and shots, "Add shots to shots.json")
     config = state["config"]
+    strict = settings.strict(state)
     missing = []
     for index, shot in enumerate(shots, 1):
         if isinstance(shot, dict):
-            fields = [key for key in ("shows", "reason") if not shot.get(key)]
+            required = ("shows", "reason")
+            if strict and "source" not in shot:
+                required += ("angle", "framing")
+            fields = [key for key in required if not shot.get(key)]
             if fields:
                 missing.append(f"{shot.get('id', index)}: add {', '.join(fields)}")
     require(not missing, "Update shots.json in place. " + ". ".join(missing))
@@ -175,6 +237,8 @@ def validate(shots, state, folder=None):
         name = shot.get("id", index + 1) if isinstance(shot, dict) else index + 1
         try:
             count = check_shot(shot, state, previous, originals, face)
+            if strict:
+                check_direction(shot, originals, state)
             block = shot["block"]
             require(block not in blocks or previous["block"] == block, "Block must be contiguous")
             blocks[block] = blocks.get(block, 0) + count
@@ -183,6 +247,8 @@ def validate(shots, state, folder=None):
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             problems.append(f"{name}: {error}")
     require(not problems, "\n".join(problems))
+    if strict:
+        check_variety(shots)
     low, high = config["duration"]["block"]
     for key, count in blocks.items():
         require(low * fps <= count <= high * fps, f"{key}: block duration must be {low} to {high} s")

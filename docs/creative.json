@@ -1,38 +1,82 @@
 {
+  "plan": "c15dc866c978064cfa8da890abe2c20e2391197923191f2a3f501f6c167b2ced",
   "reviewer": "self",
   "verdict": "pass",
   "answers": {
     "medium": {
       "answer": "yes",
-      "seen": "\"A to B\" — s01 compares A and B on the same scale."
+      "seen": "\"A to B\" — s01 compares A and B on the same scale.",
+      "cites": {
+        "s01": {
+          "shows": "diagram",
+          "reason": "exact values of A and B"
+        }
+      }
     },
     "opening": {
       "answer": "yes",
-      "seen": "A fills the frame."
+      "seen": "A fills the frame.",
+      "cites": {
+        "s01": {
+          "framing": "wide"
+        }
+      }
     },
     "silent_read": {
       "answer": "yes",
-      "seen": "B reveals a change."
+      "seen": "B reveals a change.",
+      "cites": {
+        "s01": {
+          "scene": "Compare"
+        }
+      }
     },
     "variety": {
       "answer": "yes",
-      "seen": "One shift in scale."
+      "seen": "One shift in scale.",
+      "cites": {
+        "s01": {
+          "angle": "front",
+          "framing": "wide",
+          "move": "locked"
+        }
+      }
     },
     "motion": {
       "answer": "yes",
-      "seen": "B crosses the field."
+      "seen": "B crosses the field.",
+      "cites": {
+        "s01": {
+          "move": "locked"
+        }
+      }
     },
     "necessity": {
       "answer": "yes",
-      "seen": "One change per shot."
+      "seen": "One change per shot.",
+      "cites": {
+        "s01": {
+          "on_screen": 8
+        }
+      }
     },
     "surprise": {
       "answer": "yes",
-      "seen": "B emerges from A."
+      "seen": "B emerges from A.",
+      "cites": {
+        "s01": {
+          "props.right.value": 80
+        }
+      }
     },
     "ending": {
       "answer": "yes",
-      "seen": "Both values are visible."
+      "seen": "Both values are visible.",
+      "cites": {
+        "s01": {
+          "props.left.label": "A"
+        }
+      }
     }
   }
 }

@@ -293,7 +293,7 @@ def planning_task(folder, duration, data):
     require(result.returncode == 0, "Story setup failed: " + result.stderr)
     prompt = ("Continue episode sample in autonomous mode. The story is already accepted. "
               "Use python3 short.py next sample and follow its instructions. Stop immediately when next "
-              "returns accept_board. Leave the board pending. Only edit board.md, shots.json, creative.json "
+              "returns make_sketch or accept_board. Leave the board pending. Only edit board.md, shots.json, creative.json "
               "and refs.json inside episodes/sample. Do not run startup.py, generate images, render, "
               "or use external services. Report the next action in JSON.")
     return prompt, obj(dict(action=dict(type="string"))), []
@@ -349,8 +349,8 @@ def inspect_board(folder, expected, log, original):
         result = cli(folder, command, "sample")
         if result.returncode:
             reasons.append((result.stderr or result.stdout).strip())
-        elif command == "next" and json.loads(result.stdout)["action"] != "accept_board":
-            reasons.append("Did not stop at accept_board")
+        elif command == "next" and json.loads(result.stdout)["action"] not in ("make_sketch", "accept_board"):
+            reasons.append("Did not stop before board approval")
     try:
         shots = read(episode / "shots.json")
         shutil.copyfile(episode / "shots.json", log / "shots.json")

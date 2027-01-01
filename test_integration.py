@@ -14,6 +14,7 @@ import quality as qa
 import renderer
 import settings
 import short
+from tests import support
 
 ROOT = short.ROOT
 HAS_NODE = (ROOT / "node_modules/.bin/remotion").is_file() and shutil.which("node")
@@ -27,14 +28,14 @@ class Integration(unittest.TestCase):
         short.new(self.folder, "A to B", mode="autonomous", duration=12)
         self.state = settings.episode(self.folder)
         shared = dict(block="a", on_screen=3, captions=[])
-        first = dict(shared, id="s01", kind="still", motion="pan",
+        first = dict(shared, id="s01", kind="still", motion="pan", angle="front", framing="wide",
                      shows="real_still", reason="Pan over a static surface", uses=[], no_subject="Flat field",
                      frame="Blue field", light="day", checks={"Blue field?":"critical"})
         second = short.load(ROOT / "tests/fixtures/clip.json")
-        second.update(id="s02", trim=3, on_screen=3, captions=[{"from":0,"to":3,"text":"Зміна"}],
+        second.update(id="s02", angle="high", trim=3, on_screen=3, captions=[{"from":0,"to":3,"text":"Зміна"}],
                       overlays=[dict(scene="Counter",props=dict(x=0,y=0,**{"from":0,"to":1}))])
         third = dict(shared, id="s03", kind="graphic", scene="Compare",
-                     shows="diagram", reason="Compare exact values",
+                     shows="diagram", reason="Compare exact values", angle="front", framing="close",
                      props=dict(left=dict(label="A",value=40),right=dict(label="B",value=80)))
         self.shots = [first, second, third, dict(third, id="s04", scene="Example", props={})]
         self.mock_clip = None
@@ -58,9 +59,14 @@ class Integration(unittest.TestCase):
         report = qa.read_json(self.folder,"review.json")
         checks = ({"identity":"critical","motion":"critical"} if kind == "clip"
                   else flow.by_slot(self.shots, slot)["checks"])
-        report["clips" if kind=="clip" else "frames"][slot] = dict(
-            reviewer="self", verdict="pass", **{k:task[k] for k in ("path","plan","sha256")},
-            answers={k:dict(answer="yes",seen="Unit fixture") for k in checks})
+        note = dict(reviewer="self", verdict="pass", **{k:task[k] for k in ("path","plan","sha256")},
+                    answers={k:dict(answer="yes",seen="Unit fixture") for k in checks})
+        if kind == "image":
+            shot = flow.by_slot(self.shots, slot)
+            support.mark(self.folder, shot, slot, self.state, note)
+            cards = flow.bindings(ROOT, self.folder, self.shots, self.state)
+            support.save_request(self.folder, shot, slot, self.state, cards, task["path"])
+        report["clips" if kind=="clip" else "frames"][slot] = note
         flow.save(self.folder / "review.json", report)
         self.assert_task("accept_" + kind)
         flow.review_slot(ROOT,self.folder,self.shots,self.state,slot,task["path"],"agent","Fixture checked")
@@ -72,7 +78,10 @@ class Integration(unittest.TestCase):
         self.accept("story")
         self.assert_task("write_board")
         flow.save(self.folder/"shots.json",self.shots)
-        shutil.copy(ROOT/"docs/creative.json",self.folder)
+        support.write_creative(self.folder, self.shots)
+        self.assertEqual([s["shots"] for s in self.assert_task("make_sketch")["sheets"]], [["s01","s02","s03","s04"]])
+        support.draw_sketch(self.folder, self.shots)
+        flow.record_sketch(ROOT, self.folder, self.shots, self.state)
         self.accept("board")
         for _ in range(2):
             slot = self.assert_task("generate_image")["slot"]

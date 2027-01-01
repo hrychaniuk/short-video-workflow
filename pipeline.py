@@ -4,9 +4,11 @@ import re
 from pathlib import Path
 
 import continuity
+import measure
 import quality as qa
 from quality import require, read_json
-from board import frames, validate
+from board import frames, validate, view
+import settings
 from workflow import topics
 
 
@@ -31,10 +33,17 @@ def story_hash(folder):
     return fingerprint(*(file_hash(folder, name) for name in files))
 
 
+def plan_digest(shots):
+    """The whole ordered plan. The motion prompt path is written after approval and stays outside."""
+    return fingerprint([{k: v for k, v in shot.items() if k != "video_prompt"} for shot in shots])
+
+
 def plan_hashes(folder, shots, state):
     validate(shots, state, folder)
     creative = read_json(folder, "creative.json")
-    qa.assess_creative(creative, qa.local(folder, "idea.md").read_text(encoding="utf8"), shots)
+    extra = ((plan_digest(shots), {shot["id"]: view(shot, shots) for shot in shots})
+             if settings.strict(state) else ())
+    qa.assess_creative(creative, qa.local(folder, "idea.md").read_text(encoding="utf8"), shots, *extra)
     hashes = {}
     for index, shot in enumerate(shots):
         key = shot["id"]
@@ -42,6 +51,80 @@ def plan_hashes(folder, shots, state):
         content = {k: v for k, v in shot.items() if k != "video_prompt"}
         hashes[key] = fingerprint(*prefix, content)
     return hashes
+
+
+SHEET_SHOTS = 6
+
+
+def sketch_sheets(folder, shots):
+    """Name the next version of each storyboard sheet, up to six shots per sheet."""
+    for number, first in enumerate(range(0, len(shots), SHEET_SHOTS), 1):
+        slot = f"sheet-{number:02}"
+        yield dict(slot=slot, path=next_path(folder, "sketches", slot, ".png"),
+                   shots=[shot["id"] for shot in shots[first:first+SHEET_SHOTS]])
+
+
+def record_sketch(root, folder, shots, state):
+    """Bind freshly drawn sheets to this exact plan."""
+    require(settings.strict(state), "This episode started before storyboard sketches")
+    require(state.get("story", {}).get("sha256") == story_hash(folder), "Accept story first")
+    check_look(root, folder, state)
+    plan_hashes(folder, shots, state)
+    plan = plan_digest(shots)
+    used = state.setdefault("sketches_used", {})
+    sheets = []
+    for sheet in sketch_sheets(folder, shots):
+        path = latest(folder, "sketches", sheet["slot"], qa.FORMATS)
+        require(path, f"Draw {sheet['path']} with {', '.join(sheet['shots'])}")
+        pixels = qa.decode(qa.local(folder, path), frame=False)
+        require(used.get(pixels) in (None, plan), f"{path} was drawn for another plan. Draw a new sketch")
+        require(pixels not in {row["pixels"] for row in sheets}, f"{path} repeats another sheet")
+        sheets.append(dict(path=path, sha256=file_hash(folder, path), pixels=pixels, shots=sheet["shots"]))
+    used.update({row["pixels"]: plan for row in sheets})
+    state["sketch"] = dict(plan=plan, sheets=sheets)
+    save(folder / "state.json", state)
+    return [row["path"] for row in sheets]
+
+
+def sketch_approved(shots, state):
+    record = state.get("sketch")
+    return bool(record and record["plan"] == plan_digest(shots)
+                and state.get("board_sketch", {}).get("sketch") == record)
+
+
+def verify_sketch(folder, shots, state):
+    record = state.get("sketch", {})
+    require(record.get("plan") == plan_digest(shots), "STALE_SKETCH: draw the storyboard sheet for the current plan")
+    for row in record["sheets"]:
+        require(file_hash(folder, row["path"]) == row["sha256"], f"{row['path']} changed. Record the sketch again")
+
+
+STYLE_RUN = 5
+
+
+def phrases(text):
+    found = re.findall(r"[^\W_]+", text.lower())
+    return [" ".join(found[i:i+STYLE_RUN]) for i in range(len(found)-STYLE_RUN+1)]
+
+
+def check_look(root, folder, state):
+    """With a reference, describe its look afresh instead of inheriting another profile's phrases."""
+    source = state.get("reference")
+    if not source:
+        return
+    style = read_json(folder, "style.json")
+    require(style.get("anchor") == source["path"] and file_hash(folder, source["path"]) == source["sha256"],
+            "Keep the author's reference as the style anchor")
+    fields = ("image", "day", "night", "video")
+    empty = [key for key in fields if not qa.detail(style.get(key))]
+    require(not empty, f"Describe the reference in style.json: {', '.join(empty)}")
+    brief = set(phrases(qa.local(folder, "idea.md").read_text(encoding="utf8")))
+    for path in sorted((root / "styles").glob("*.json")):
+        profile = json.loads(path.read_text(encoding="utf8"))
+        borrowed = {phrase for key in fields for phrase in phrases(profile[key])} - brief
+        for key in fields:
+            copied = next((phrase for phrase in phrases(style[key]) if phrase in borrowed), None)
+            require(not copied, f'style.json {key} repeats "{copied}" from {path.stem}. Describe the reference itself')
 
 
 def slots(shot):
@@ -66,6 +149,12 @@ def latest(folder, directory, slot, suffixes):
     return versions[max(versions)] if versions else None
 
 
+def next_path(folder, directory, slot, suffix):
+    last = latest(folder, directory, slot, qa.FORMATS)
+    version = int(Path(last).stem.split("-v")[-1]) + 1 if last else 1
+    return f"{directory}/{slot}-v{version:02}{suffix}"
+
+
 def current(folder, key):
     if key.endswith("-clip"):
         return latest(folder, "clips", key, (".mp4", ".mov", ".webm"))
@@ -84,6 +173,8 @@ def media_hash(folder, shot, state, cards, key):
                            read_json(folder, "style.json")["video"],
                            [state["approvals"][s]["sha256"] for s in slots(shot)])
     fields = ("frame", "light", "checks", "views", "uses", "topic", "no_subject")
+    if settings.strict(state):
+        fields += ("angle", "framing", "places")
     view = cards.get("@masters", {}).get(shot["id"], {})
     paths = {path: cards["@files"][path] for route in view.values() for v in route for path in v["files"]}
     refs = {k: cards[k] for k in shot["uses"] if k not in view}
@@ -99,7 +190,134 @@ def verify_plan(root, folder, shots, state):
     require(state.get("story", {}).get("sha256") == story_hash(folder), "Missing or stale story")
     for name, digest in plan_hashes(folder, shots, state).items():
         require(state["board"].get(name, {}).get("sha256") == digest, f"{name}: missing or stale plan")
-    return qa.references(root, folder, shots)
+    if settings.strict(state):
+        check_look(root, folder, state)
+        require(sketch_approved(shots, state), "Missing or stale storyboard sketch approval")
+    return bindings(root, folder, shots, state)
+
+
+def bindings(root, folder, shots, state):
+    """Resolve references and refuse any that is really a frame or a sketch."""
+    cards = qa.references(root, folder, shots)
+    if settings.strict(state):
+        for shot in shots:
+            for key in slots(shot):
+                check_inputs(folder, shot, key, sources(shot, cards, key))
+    return cards
+
+
+def sources(shot, cards, key):
+    """The anchor, selected masters and other pictured references for one image slot."""
+    masters = cards.get("@masters", {})
+    files = [cards["@style"]["path"]] if "@style" in cards else []
+    files += continuity.frame_inputs(shot, masters, key)["attach"]
+    files += [cards[k]["path"] for k in shot["uses"] if k not in masters.get(shot["id"], {}) and cards[k].get("path")]
+    return list(dict.fromkeys(files))
+
+
+def same_file(a, b):
+    return a.stat().st_size == b.stat().st_size and a.read_bytes() == b.read_bytes()
+
+
+def check_inputs(folder, shot, key, files):
+    """Another shot's frame carries its composition and defects into this one."""
+    scenes = {}
+    for path in (folder / "media").glob("s*"):
+        match = re.match(r"(s[0-9]{2,})-(start|end|clip|last)\b", path.stem)
+        if match and path.is_file():
+            scenes[path] = match[1]
+    sketches = [p for p in (folder / "sketches").glob("*") if p.is_file()]
+    allowed = {shot["id"]}
+    if shot.get("start") == "continue" and key.endswith("-start"):
+        ids = [s["id"] for s in read_json(folder, "shots.json")]
+        allowed.update(ids[max(0, ids.index(shot["id"])-1):ids.index(shot["id"])])
+    for name in files:
+        if name.startswith("library/"):
+            continue
+        path = qa.local(folder, name)
+        require(not any(same_file(path, p) for p in sketches),
+                f"{key}: SKETCH_INPUT {name} is a storyboard sketch. Never attach it to a clean frame")
+        owners = {owner for p, owner in scenes.items() if same_file(path, p)}
+        require(not owners or owners & allowed,
+                f"{key}: FOREIGN_FRAME {name} belongs to {', '.join(sorted(owners))}. Use the anchor and masters")
+
+
+def check_request(folder, shot, key, state, cards, version):
+    """Read the saved generator request for this exact image version."""
+    name = f"prompts/{Path(version['path']).stem}.json"
+    measure.needed((folder / name).is_file(), f"{key}: save the request actually sent as {name}")
+    request = read_json(folder, name)
+    require(isinstance(request, dict), f"Invalid {name}")
+    if "copy" in request:
+        source = qa.local(folder, request["copy"])
+        require(request["copy"] in state["approved"].values() and same_file(source, qa.local(folder, version["path"])),
+                f"{key}: copy must be the exact bytes of an approved frame")
+        return
+    files = request.get("attach")
+    measure.needed(qa.detail(request.get("prompt")) and isinstance(files, list)
+                   and all(isinstance(f, str) for f in files), f"{name}: record prompt and attach")
+    check_inputs(folder, shot, key, files)
+    missing = [f for f in sources(shot, cards, key) if f not in files]
+    require(not missing, f"{key}: drawn without {', '.join(missing)}")
+
+
+def standard(folder, state, shot):
+    """The first approved image sets the palette. Day and night light each keep their own."""
+    record = state.get("standards", {}).get(shot["light"])
+    if record and (folder / record["path"]).is_file() and file_hash(folder, record["path"]) == record["sha256"]:
+        return record
+    return None
+
+
+def set_standard(folder, shots, state, shot, rejected=None):
+    """Keep the first approval. After its rejection the next earliest approved image takes over."""
+    light = shot["light"]
+    records = state.setdefault("standards", {})
+    if rejected is not None and records.get(light, {}).get("path") == rejected:
+        del records[light]
+    if standard(folder, state, shot):
+        return
+    records.pop(light, None)
+    choices = [state["approvals"][key] for sh in shots if sh.get("light") == light
+               for key in slots(sh) if key in state["approvals"]]
+    for choice in sorted(choices, key=lambda choice: choice["at"]):
+        records[light] = {k: choice[k] for k in ("path", "sha256")}
+        if standard(folder, state, shot):
+            return
+    records.pop(light, None)
+
+
+def check_measures(folder, shot, key, state, cards, version, note):
+    check_request(folder, shot, key, state, cards, version)
+    image = qa.local(folder, version["path"])
+    if key.endswith("-start"):
+        measure.check_space(image, shot, note, key)
+    first = standard(folder, state, shot)
+    if first and first["sha256"] != version["sha256"]:
+        measure.check_colors(image, qa.local(folder, first["path"]), first["sha256"], note, key)
+
+
+def reference_image(folder, shot, key, state, cards):
+    first = standard(folder, state, shot)
+    return next(iter([*sources(shot, cards, key), *([first["path"]] if first else [])]), None)
+
+
+def compare(root, folder, shots, state, key):
+    """Write one picture with the reference beside the new image for the author."""
+    cards = verify_plan(root, folder, shots, state)
+    shot = by_slot(shots, key)
+    require(key in slots(shot), "Expected image slot")
+    path = current(folder, key)
+    require(path, f"{key}: file required")
+    name = reference_image(folder, shot, key, state, cards)
+    require(name, "No reference yet. Show the image alone")
+    build = folder / "build"
+    require(not build.is_symlink(), "Expected local build folder")
+    build.mkdir(exist_ok=True)
+    dest = build / (Path(path).stem + "-compare.png")
+    require(not dest.is_symlink(), "Invalid comparison output")
+    measure.beside(qa.local(root if name.startswith("library/") else folder, name), qa.local(folder, path), dest)
+    return dest
 
 
 def prepare(root, folder, shots, state, key):
@@ -111,6 +329,10 @@ def prepare(root, folder, shots, state, key):
         start = shot["id"] + "-start"
         verify_frame(folder, shot, start, state, cards)
         packet["attach"].insert(0, state["approved"][start])
+    if settings.strict(state):
+        packet["attach"] = list(dict.fromkeys([*packet["attach"], *sources(shot, cards, key)]))
+        check_inputs(folder, shot, key, packet["attach"])
+        packet["request"] = next_path(folder, "media", key, ".json").replace("media/", "prompts/")
     packet["checks"] = {**qa.questions(shot), **packet["checks"]}
     state["prepared"][key] = media_hash(folder, shot, state, cards, key)
     save(folder / "state.json", state)
@@ -142,6 +364,8 @@ def evidence(folder, shot, key, state, cards, version):
             start = state["approved"][shot["id"] + "-start"]
             require(qa.decode(qa.local(folder, start), config=state["config"]) != pixels,
                     f"{key}: identical start and end pixels")
+        if settings.strict(state):
+            check_measures(folder, shot, key, state, cards, version, note)
     return note
 
 
@@ -178,6 +402,8 @@ def review_slot(root, folder, shots, state, key, path, actor=None, words=None, r
         state["rejections"].setdefault(key, []).append(dict(version, reason=reason))
         state["approved"].pop(key, None)
         state["approvals"].pop(key, None)
+        if settings.strict(state) and not key.endswith("-clip"):
+            set_standard(folder, shots, state, sh, rejected=path)
     else:
         if not key.endswith("-clip") and sh["id"] in cards.get("@masters", {}):
             require(state["prepared"].get(key) == version["plan"], f"{key}: prepare the reference packet first")
@@ -185,6 +411,8 @@ def review_slot(root, folder, shots, state, key, path, actor=None, words=None, r
         choice = qa.decision(state, "frame", actor, words)
         state["approved"][key] = path
         state["approvals"][key] = dict(choice, **version, evidence=note)
+        if settings.strict(state) and not key.endswith("-clip"):
+            set_standard(folder, shots, state, sh)
     state["prepared"].pop(key, None)
     save(folder / "state.json", state)
 
@@ -288,8 +516,15 @@ def accept(root, folder, shots, state, target, actor, words):
     elif target == "board":
         require(state.get("story", {}).get("sha256") == story, "Accept story first")
         hashes = plan_hashes(folder, shots, state)
+        strict = settings.strict(state)
+        if strict:
+            check_look(root, folder, state)
+            verify_sketch(folder, shots, state)
+        seen = {sh["id"]: dict(kind=sh["kind"], move=view(sh, shots)["move"]) if strict else {} for sh in shots}
         state["board"] = {k: state["board"][k] if state["board"].get(k, {}).get("sha256") == value
-                          else dict(choice, sha256=value) for k, value in hashes.items()}
+                          else dict(choice, sha256=value, **seen[k]) for k, value in hashes.items()}
+        if strict:
+            state["board_sketch"] = dict(choice, sketch=state["sketch"])
     else:
         require(target in ("draft", "final"), "Invalid stage")
         cards = verify_plan(root, folder, shots, state)
@@ -315,6 +550,13 @@ def slot_action(folder, sh, key, state, cards):
             return "blocked", failures[-1]["reason"], {}
         return ("make_clip" if clip else "generate_image"), "No usable version", {}
     version = version_info(folder, sh, key, state, cards)
+    shown = dict(version)
+    if not clip and settings.strict(state):
+        first = standard(folder, state, sh)
+        if first and first["sha256"] != version["sha256"]:
+            shown["standard"] = first
+        if key.endswith("-start") and sh.get("places"):
+            shown["places"] = sh["places"]
     group = "clips" if clip else "frames"
     report = read_json(folder, "review.json") if (folder / "review.json").exists() else {}
     note = report.get(group, {}).get(key) or {}
@@ -325,16 +567,40 @@ def slot_action(folder, sh, key, state, cards):
                 or sheet["digest"] != file_hash(folder, sheet["path"])):
             return "inspect_clip", "Run sheet before visual review", version
     if not all(note.get(k) == v for k, v in version.items()):
-        return "inspect_" + kind, "Review this exact version", version
+        return "inspect_" + kind, "Review this exact version", shown
     try:
         evidence(folder, sh, key, state, cards, version)
+    except measure.Incomplete as error:
+        return "inspect_image", str(error), shown
     except (ValueError, KeyError, TypeError, OSError) as error:
         return "reject_" + kind, str(error), version
     try:
         verify_frame(folder, sh, key, state, cards)
     except (ValueError, KeyError) as error:
+        if not clip and settings.strict(state):
+            reference = reference_image(folder, sh, key, state, cards)
+            version["show"] = [name for name in (reference, path) if name]
         return "accept_" + kind, str(error), version
     return None
+
+
+ANGLES_UK = {"front": "спереду", "three-quarter": "три чверті", "side": "збоку", "rear": "ззаду",
+             "low": "знизу", "high": "згори під кутом", "overhead": "прямо згори"}
+FRAMINGS_UK = {"wide": "загальний", "medium": "середній", "close": "крупний", "detail": "деталь"}
+MOVES_UK = {"locked": "нерухома", "push": "наїзд", "pull": "від’їзд", "pan": "панорама", "tilt": "нахил",
+            "track": "проїзд", "orbit": "обліт", "reverse": "зворотний ракурс", "rise": "підйом",
+            "zoom": "наближення", "drift": "повільний зсув"}
+
+
+def board_views(shots):
+    """Extra board details for the author, keyed by shot."""
+    result = {}
+    for shot in shots:
+        seen = view(shot, shots)
+        row = dict(view=f"{FRAMINGS_UK[seen['framing']]}, {ANGLES_UK[seen['angle']]}, {MOVES_UK[seen['move']]}")
+        row.update({k: shot[k] for k in ("places", "simplified") if shot.get(k)})
+        result[shot["id"]] = row
+    return result
 
 
 def board_summary(shots, config):
@@ -374,8 +640,10 @@ def board_summary(shots, config):
 
 def next_action(root, folder, state, shots):
     """Read-only, stable action ordering. Never infer approval from a file alone."""
+    strict = settings.strict(state)
+
     def action(stage, name, reason, files, slot=None, ready=0, total=1, **extra):
-        human = name == "blocked" or (name.startswith("accept_") and (
+        human = name in ("blocked", "ask_reference") or (name.startswith("accept_") and (
             state["mode"] == "guided" or (state["mode"] == "assisted" and
             name in ("accept_story", "accept_board", "accept_draft", "accept_final"))))
         return dict(episode=folder.name, stage=stage, action=name, slot=slot,
@@ -389,19 +657,38 @@ def next_action(root, folder, state, shots):
         return action("story", "write_story", str(error), ["facts", "concepts"])
     if state.get("story", {}).get("sha256") != story:
         return action("story", "accept_story", "Story needs approval", ["concepts"])
+    if strict:
+        try:
+            check_look(root, folder, state)
+        except (ValueError, TypeError, KeyError, OSError, AttributeError) as error:
+            return action("board", "write_style", str(error), ["board"])
     try:
         hashes = plan_hashes(folder, shots, state)
     except (ValueError, TypeError, KeyError, OSError, AttributeError) as error:
         return action("board", "write_board", str(error), ["board", "motion"])
     pending = [k for k, v in hashes.items() if state["board"].get(k, {}).get("sha256") != v]
+    if strict and not sketch_approved(shots, state):
+        try:
+            verify_sketch(folder, shots, state)
+        except (ValueError, OSError) as error:
+            anchor = read_json(folder, "style.json").get("anchor")
+            return action("board", "make_sketch", str(error), ["board", "usage"],
+                          sheets=list(sketch_sheets(folder, shots)), attach=[anchor] if anchor else [])
+        pending = pending or list(hashes)
     if pending:
         summary = board_summary(shots, state["config"])
+        if strict:
+            extra = board_views(shots)
+            summary["sketches"] = [row["path"] for row in state["sketch"]["sheets"]]
+            summary["rows"] = [dict(row, **extra[row["id"]]) for row in summary["rows"]]
         task = action("board", "accept_board", "Review " + ", ".join(pending), ["board"],
                       pending[0], len(hashes)-len(pending), len(hashes))
         return {**summary, **task}
     try:
-        cards = qa.references(root, folder, shots)
+        cards = bindings(root, folder, shots, state)
     except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:
+        if strict and isinstance(error, continuity.NeedReference):
+            return action("references", "ask_reference", str(error), ["masters"])
         return action("references", "make_reference", str(error), ["masters", "usage"])
 
     for target in ("draft", "final"):
@@ -459,6 +746,8 @@ def next_action(root, folder, state, shots):
 
 LABELS = {
     "write_story": "Заповнити факти й сюжет", "accept_story": "Погодити сюжет",
+    "write_style": "Описати вигляд із референсу", "make_sketch": "Намалювати ескіз розкадровки",
+    "ask_reference": "Попросити референс реального об’єкта",
     "write_board": "Підготувати розкадровку", "accept_board": "Погодити розкадровку",
     "make_reference": "Підготувати еталон або шар", "generate_image": "Створити кадр",
     "inspect_image": "Перевірити кадр", "reject_image": "Відхилити кадр", "accept_image": "Прийняти кадр",
@@ -478,13 +767,23 @@ def status(task):
     if task["action"] == "accept_board":
         lines.extend(f"{owner} · планів {counts['shots']} · {counts['seconds']:g} с"
                      for owner, counts in task["totals"].items())
-        lines.extend(["| План | Що бачимо | Хто робить |", "|---|---|---|"])
+        lines.extend("Ескіз · " + path for path in task.get("sketches", []))
+        detailed = "sketches" in task
+        heads = ["План", "Що бачимо", *(["Ракурс", "Де опиниться"] if detailed else []), "Хто робить"]
+        lines.extend(["| " + " | ".join(heads) + " |", "|" + "---|" * len(heads)])
         for row in task["rows"]:
-            what = " ".join(row["what"].split()).replace("|", r"\|")
-            lines.append(f"| {row['id']} · {row['seconds']:g} с | {what} | {row['who']} |")
+            cells = [f"{row['id']} · {row['seconds']:g} с", row["what"]]
+            if detailed:
+                cells += [row["view"], "; ".join(f"{p['item']} → {p['to']}" for p in row.get("places", [])) or "—"]
+            cells = [" ".join(cell.split()).replace("|", r"\|") for cell in [*cells, row["who"]]]
+            lines.append("| " + " | ".join(cells) + " |")
+        lines.extend(f"⚠️ {row['id']} спрощено · {row['simplified']['removed']} · {row['simplified']['why']}"
+                     for row in task["rows"] if row.get("simplified"))
         lines.append("")
-    if task["action"] == "write_board":
+    if task["action"] in ("write_board", "write_style", "make_sketch", "ask_reference"):
         lines.append(task["why"])
+    if task["action"] == "accept_image" and task.get("show"):
+        lines.append("Показати поруч · " + " · ".join(task["show"]))
     lines.append("Епізод | Наступна дія | Слот | Хто | Готово на етапі\n"
                  f"{task['episode']} | {LABELS[task['action']]} | {task['slot'] or '—'} | {who} | "
                  f"{p['ready']}/{p['total']}")

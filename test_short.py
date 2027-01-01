@@ -10,6 +10,7 @@ import short
 import pipeline as pipe
 import quality as qa
 import usage
+from tests import support
 from PIL import Image
 
 
@@ -20,7 +21,8 @@ class Workflow(unittest.TestCase):
         root = Path(temp.name)
         self.shot = short.load(short.ROOT / "tests/fixtures/clip.json")
         for folder in ("styles", "workflow", "docs", "models", "library"):
-            shutil.copytree(short.ROOT / folder, root / folder)
+            # A working copy can hold private references. Tests create their own.
+            shutil.copytree(short.ROOT / folder, root / folder, ignore=shutil.ignore_patterns("private"))
         shutil.copy(short.ROOT / "config.json", root)
         switch = patch.object(short, "ROOT", root)
         switch.start()
@@ -115,8 +117,7 @@ class Workflow(unittest.TestCase):
     def setup_export(self):
         path = "media/s01-start-v02.png"
         Image.new("RGB", (720, 1280), "blue").save(self.folder / path)
-        for name in ("creative.json", "review.json"):
-            shutil.copy(short.ROOT / "docs" / name, self.folder / name)
+        shutil.copy(short.ROOT / "docs/review.json", self.folder)
         for name in ("facts.md", "board.md", "concepts.md"):
             (self.folder / name).write_text("A moves toward B.")
         self.shot["video_prompt"] = "prompts/s01-video-v01.txt"
@@ -129,15 +130,19 @@ class Workflow(unittest.TestCase):
 
     def board(self, shots):
         self.decide("story", shots)
+        support.review_plan(short.ROOT, self.folder, shots, self.state)
         self.decide("board", shots)
         return pipe.verify_plan(short.ROOT, self.folder, shots, self.state)
 
     def stamp(self, shots, slot, report):
         sh = pipe.by_slot(shots, slot)
-        cards = qa.references(short.ROOT, self.folder, shots)
+        cards = pipe.bindings(short.ROOT, self.folder, shots, self.state)
         if not pipe.current(self.folder, slot):
             shutil.copy(self.folder / "media/s01-start-v02.png", self.folder / f"media/{slot}-v02.png")
-        report["frames"][slot].update(pipe.version_info(self.folder, sh, slot, self.state, cards))
+        version = pipe.version_info(self.folder, sh, slot, self.state, cards)
+        report["frames"][slot].update(version)
+        support.mark(self.folder, sh, slot, self.state, report["frames"][slot])
+        support.save_request(self.folder, sh, slot, self.state, cards, version["path"])
         short.save(self.folder / "review.json", report)
 
     def fake_render(self, shots, target="draft"):
@@ -238,6 +243,7 @@ class Workflow(unittest.TestCase):
         short.review(self.folder, shots, self.state)
         with short.ZipFile(short.pack(self.folder, shots, self.state)) as archive:
             self.assertEqual(len(archive.namelist()), 5)
+        report = short.load(self.folder / "review.json")
         report["frames"]["s02-start"]["verdict"] = "blocked"
         short.save(self.folder / "review.json", report)
         with self.assertRaisesRegex(ValueError, "s02-start"):
@@ -325,7 +331,7 @@ class Workflow(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "identical"):
             self.accept([self.shot])
         self.shot["end"] = "A turns."
-        with self.assertRaisesRegex(ValueError, "stale"):
+        with self.assertRaisesRegex(ValueError, "STALE_REVIEW"):
             short.pack(self.folder, [self.shot], self.state)
 
     def test_export_files_and_versioning(self):
@@ -436,7 +442,7 @@ class Workflow(unittest.TestCase):
         data["answers"]["motion"]["answer"] = "no"
         short.save(path, data)
         with self.assertRaisesRegex(ValueError, "motion"):
-            self.board([self.shot])
+            self.decide("board", [self.shot])
 
     def test_stage_and_issues(self):
         self.setup_export()
@@ -550,6 +556,8 @@ class Workflow(unittest.TestCase):
             Image.new("RGB", (300, 100)).save(self.folder / "media" / name)
         shots = [dict(self.shot, id=f"s{i:02}", uses=["shape"], views={"shape":dict(complexity="complex", change="none", route=[dict(view=view, surfaces=[view])])})
                  for i, view in enumerate(("top", "side-section", "front"), 1)]
+        for shot, framing in zip(shots, ("wide", "medium", "close")):
+            shot["framing"] = framing
         short.save(self.folder / "refs.json", refs)
         return shots, refs
 
@@ -656,6 +664,7 @@ class Workflow(unittest.TestCase):
         self.shot.update(uses=["subject-01"], end_image=True,
                          views={"subject-01":dict(complexity="complex", change="turn", route=route)})
         self.shot["map"].update(D="", B="The object turns in place.")
+        self.shot["places"] = [dict(item="subject-01", to="Turned around its own axis at the center")]
         return cards, self.shot["views"]["subject-01"]
 
     def test_one_complex_subject_needs_master_even_when_locked(self):
