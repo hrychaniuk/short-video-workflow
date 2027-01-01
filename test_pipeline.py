@@ -22,7 +22,7 @@ class Pipeline(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name) / "episodes/unit"
-        short.new(self.folder, "A to B")
+        short.new(self.folder, "A to B", image_review="agent")
         self.state = settings.episode(self.folder)
         self.a = dict(id="s01", kind="still", shows="real_still", reason="Study the color",
                       angle="front", framing="wide", block="a", on_screen=4, captions=[], frame="Blue disc",

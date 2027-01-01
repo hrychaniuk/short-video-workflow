@@ -24,6 +24,11 @@ def strict(state):
     return state.get("rules", 1) >= 2
 
 
+def author_images(state):
+    """The author judges pictures by default, so no paid inspection runs. Text checks are separate."""
+    return strict(state) and state.get("image_review", "author") == "author"
+
+
 def number(value):
     return type(value) in (int, float) and math.isfinite(value)
 

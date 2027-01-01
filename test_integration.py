@@ -25,7 +25,7 @@ class Integration(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name) / "episodes/unit"
-        short.new(self.folder, "A to B", mode="autonomous", duration=12)
+        short.new(self.folder, "A to B", mode="autonomous", duration=12, image_review="agent")
         self.state = settings.episode(self.folder)
         shared = dict(block="a", on_screen=3, captions=[])
         first = dict(shared, id="s01", kind="still", motion="pan", angle="front", framing="wide",

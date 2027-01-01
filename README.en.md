@@ -13,10 +13,10 @@ To resume, open the same local checkout and name the episode. The agent checks r
 | Mode | Your decisions |
 |---|---|
 | Guided, default | Every acceptance, including each image and clip |
-| Assisted | Story, board, draft and final |
-| Autonomous | Only actual blockers and actions requiring explicit permission |
+| Assisted | Story, board, every image, draft and final |
+| Autonomous | Every image, actual blockers and actions requiring explicit permission |
 
-Pointing out a defect requests a focused repair within the configured budget. The agent keeps accepted elements intact. At the limit it continues independent work and returns with a specific alternative. Inspection-only requests never initiate drawing.
+You judge every image. The agent shows it and waits, without spending usage on its own inspection. Ask for a check when you want one. A rejected image is drawn again from the original references with the same prompt, never over the old picture. Elsewhere, pointing out a defect requests a focused repair within the configured budget, and accepted elements stay intact. At the limit it continues independent work and returns with a specific alternative. Inspection-only requests never initiate drawing.
 
 ## How shots become a video
 

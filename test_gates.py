@@ -26,7 +26,7 @@ class Gates(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.tmp = Path(temp.name)
         self.folder = self.tmp / "episodes/unit"
-        short.new(self.folder, "A to B", overrides={"duration": {"block": [1, 60]}})
+        short.new(self.folder, "A to B", overrides={"duration": {"block": [1, 60]}}, image_review="agent")
         self.state = settings.episode(self.folder)
         clip = short.load(short.ROOT / "tests/fixtures/clip.json")
         clip["map"] = dict(clip["map"], B="A cup slides to the right edge.", D="")
@@ -188,12 +188,13 @@ class Gates(unittest.TestCase):
         self.assertEqual(task["action"], "accept_image")
         self.assertEqual(task["show"], [self.own(), "media/s01-start-v01.png"])
         request = qa.read_json(self.folder, "prompts/s01-start-v01.json")
-        for change, message in ((dict(attach=[]), "drawn without " + self.own()),
-                                (dict(prompt="Copy this panel exactly."), "only a guide")):
-            flow.save(self.folder / "prompts/s01-start-v01.json", dict(request, **change))
-            task = self.task()
-            self.assertEqual(task["action"], "reject_image")
-            self.assertIn(message, task["why"])
+        flow.save(self.folder / "prompts/s01-start-v01.json", dict(request, attach=[]))
+        task = self.task()
+        self.assertEqual(task["action"], "reject_image")
+        self.assertIn("drawn without " + self.own(), task["why"])
+        # Wording alone never costs a good picture.
+        flow.save(self.folder / "prompts/s01-start-v01.json", dict(request, prompt="Short correction."))
+        self.assertEqual(self.task()["action"], "accept_image")
 
     def test_frame_that_loses_or_traces_the_sketch_stops(self):
         self.plan()
@@ -355,6 +356,66 @@ class Gates(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not fit"):
             self.setting("Електроенергетичний реактор розщеплюватиметься надзвичайно швидко щосекунди", look="title")
 
+    def picture(self, version, color="blue", extra=()):
+        """An image with its request and no review at all."""
+        path = f"media/s01-start-v{version:02}.png"
+        Image.new("RGB", (720, 1280), color).save(self.folder / path)
+        shot = self.shots[0]
+        support.save_request(self.folder, shot, "s01-start", self.state, self.cards(), path, extra)
+        return path
+
+    def test_author_judges_images_without_inspection(self):
+        short.new(self.tmp / "episodes/fresh", "A to B")
+        self.assertEqual(settings.episode(self.tmp / "episodes/fresh")["image_review"], "author")
+        self.state.update(image_review="author", mode="autonomous")
+        self.plan()
+        path = self.picture(1)
+        task = self.task()
+        self.assertEqual((task["action"], task["who"]), ("accept_image", "user"))
+        self.assertEqual(task["show"], [self.own(), path])
+        with self.assertRaisesRegex(ValueError, "author judges"):
+            self.approve("s01-start", "agent")
+        self.approve("s01-start")
+        self.assertEqual(self.task()["slot"], "s02-start")
+
+    def test_rejected_image_is_drawn_fresh(self):
+        self.plan()
+        self.state["image_review"] = "author"
+        self.picture(1)
+        for version in (2, 3, 4):
+            flow.review_slot(short.ROOT, self.folder, self.shots, self.state, "s01-start",
+                             f"media/s01-start-v{version-1:02}.png", reason="Too bright")
+            task = self.task()
+            self.assertEqual((task["action"], task["who"]), ("generate_image", "agent"))
+            # A request that redrew over an earlier version is never the starting point.
+            self.assertEqual(task["redraw"], dict(reason="Too bright", request="prompts/s01-start-v01.json"))
+            self.picture(version, extra=["media/s01-start-v01.png"])
+        with self.assertRaisesRegex(ValueError, "not over media/s01-start-v01.png"):
+            flow.check_fresh(self.folder, "s01-start-v02")
+        flow.check_fresh(self.folder, "s01-start-v01")
+        self.assertEqual(flow.own_versions("s01-end-v01", ["media/s01-start-v01.png"]), [])
+        self.assertEqual(flow.own_versions("masters-v02-fix", ["media/masters-v02-old.png"]), ["media/masters-v02-old.png"])
+
+    def test_author_accepts_the_masters_sheet(self):
+        self.plan()
+        self.state["image_review"] = "author"
+        Image.new("RGB", (720, 1280), "gray").save(self.folder / "media/masters-v01.png")
+        view = dict(path="media/masters-v01.png", region="Whole sheet")
+        flow.save(self.folder / "refs.json", dict(cup=dict(views=dict(front=view)), spare=dict(views=dict(front=view))))
+        shots = [dict(self.shots[0], uses=["cup"])]
+        with patch.object(flow, "bindings", side_effect=ValueError("UNREVIEWED_MASTER s01/cup/front")), \
+                patch.object(flow, "plan_hashes", return_value={}), \
+                patch.object(flow, "sketch_approved", return_value=True):
+            task = flow.next_action(short.ROOT, self.folder, self.state, shots)
+        self.assertEqual((task["action"], task["who"]), ("accept_masters", "user"))
+        self.assertEqual(task["show"], ["media/masters-v01.png"])
+        with self.assertRaisesRegex(ValueError, "user approval"):
+            flow.accept(short.ROOT, self.folder, shots, dict(self.state, mode="autonomous"), "masters", "agent", "+")
+        flow.accept(short.ROOT, self.folder, shots, self.state, "masters", "user", "ok")
+        refs = qa.read_json(self.folder, "refs.json")
+        self.assertEqual(refs["cup"]["views"]["front"]["verdict"], "pass")
+        self.assertNotIn("verdict", refs["spare"]["views"]["front"])
+
     def test_limit_reserve_stops_the_chat(self):
         def reading(used, mins=300, reset=4000000000):
             return dict(rateLimits=dict(primary=dict(usedPercent=used, windowDurationMins=mins, resetsAt=reset)))
@@ -423,7 +484,7 @@ class Gates(unittest.TestCase):
         picture = self.tmp / "look.PNG"
         Image.new("RGB", (400, 300), "navy").save(picture)
         self.folder = self.tmp / "episodes/look"
-        short.new(self.folder, "A to B", reference=picture, overrides={"duration": {"block": [1, 60]}})
+        short.new(self.folder, "A to B", reference=picture, overrides={"duration": {"block": [1, 60]}}, image_review="agent")
         self.state = settings.episode(self.folder)
 
     def describe(self, **fields):

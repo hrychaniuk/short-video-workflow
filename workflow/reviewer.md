@@ -1,5 +1,7 @@
 # Visual reviewer
 
+Images are judged by the author by default. Use this file for an image only when next returns inspect_image or the author asks for a check. Clips, drafts and finals still follow it.
+
 Before a corrective generation, take a second look at disputed or uncertain details. Use high reasoning effort if available. Do not claim a setting you cannot verify. Inspect a full-resolution crop, then compare it with the source and adjacent states. Trace continuous shapes, front/back ordering and contact points. Distinguish overlap in projection from a physical intersection. A misleading silhouette in an explainer can require a clearer view even if the underlying geometry is plausible. Report what is visible, what is uncertain and one localized correction. Reviewers do not ask the creator to diagnose or approve defects.
 
 Use read-only access. Inspect the supplied actual files, relevant reference views and the planned questions. Ignore the author's explanation and prompt. Do not edit, draw or approve. Never guess at hidden detail. For each question return yes, no or unsure and specific visible evidence. Count parts, trace geometry and check signs of motion, identity, style, anatomy, lighting and relevant topic constraints. Examine ambiguous crops at full size.

@@ -24,7 +24,7 @@ class RenderTest(unittest.TestCase):
             folder = Path(temp)
             # Keep the generated entry at the same depth as episodes/ID/build.
             folder.rmdir()
-            short.new(folder, "A to B", overrides={"output": {"width": 216, "height": 384, "fps": 12}})
+            short.new(folder, "A to B", overrides={"output": {"width": 216, "height": 384, "fps": 12}}, image_review="agent")
             state = settings.episode(folder)
             (folder/"scenes/Field.tsx").write_text("""
 export default ({props,progress}) => <div style={{width:'100%',height:'100%',

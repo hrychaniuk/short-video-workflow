@@ -48,7 +48,7 @@ def load(path):
 
 
 def new(folder, idea, style=None, video_style=None, topic=None, mode=None, model=None,
-        duration=None, genre=None, overrides=None, reference=None):
+        duration=None, genre=None, overrides=None, reference=None, image_review="author"):
     config, origins = settings.resolve(ROOT, overrides, style=style, topic=topic, mode=mode, model=model, genre=genre)
     defaults = config["defaults"]
     style, topic, mode, model, genre = (defaults[k] for k in ("style", "topic", "mode", "model", "genre"))
@@ -80,7 +80,7 @@ def new(folder, idea, style=None, video_style=None, topic=None, mode=None, model
         source = {"reference": dict(path=anchor, sha256=pipeline.file_hash(folder, anchor))}
     typography.freeze(folder, look["typography"], assets)
     save(folder / "style.json", look)
-    save(folder / "state.json", dict(schema=config["schema"], rules=settings.RULES, config=config, origins=origins, **source,
+    save(folder / "state.json", dict(schema=config["schema"], rules=settings.RULES, image_review=image_review, config=config, origins=origins, **source,
          model=profile["model"], lengths=profile["lengths"], end_frame=profile["end_frame"],
          profile=model, mode=mode, genre=genre, topic=topic, duration=duration,
          board={}, prepared={}, approvals={}, approved={}, rejections={}, renders={}))
@@ -297,8 +297,9 @@ def main():
             p.add_argument("--genre", choices=["explainer", "story", "mood", "experiment"])
             p.add_argument("--duration", type=float)
             p.add_argument("--model", type=slug)
+            p.add_argument("--image-review", choices=["author", "agent"], default="author")
         if cmd == "accept":
-            p.add_argument("target", choices=["story", "board", "draft", "final"])
+            p.add_argument("target", choices=["story", "board", "masters", "draft", "final"])
         if cmd in ("approve", "prepare", "compare", "reject", "sheet"):
             p.add_argument("slot")
         if cmd in ("approve", "reject"):
@@ -328,7 +329,7 @@ def main():
     require(not folder.is_symlink(), "Expected a regular episode directory")
     if args.command == "new":
         new(folder, args.idea, args.style, args.video_style, args.topic, args.mode, args.model, args.duration, args.genre,
-            load(args.config) if args.config else None, args.reference)
+            load(args.config) if args.config else None, args.reference, args.image_review)
         print(folder)
         return
     state = settings.episode(folder)
@@ -336,6 +337,8 @@ def main():
         print(*settings.describe(state), sep="\n")
         return
     if args.command == "usage":
+        if args.phase == "before" and args.attempt:
+            pipeline.check_fresh(folder, args.attempt)
         raw = {} if args.phase == "summary" else json.load(sys.stdin)
         print(usage.track(folder, args.phase, args.attempt, raw, args.tokens, args.outcome, args.repair_of))
         return

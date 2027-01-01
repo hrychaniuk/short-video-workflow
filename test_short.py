@@ -28,7 +28,7 @@ class Workflow(unittest.TestCase):
         switch.start()
         self.addCleanup(switch.stop)
         self.folder = root / "episodes/test"
-        short.new(self.folder, "A to B", "ink", overrides={"duration": {"block": [1, 20]}})
+        short.new(self.folder, "A to B", "ink", overrides={"duration": {"block": [1, 20]}}, image_review="agent")
         self.state = short.load(self.folder / "state.json")
         self.style = short.load(self.folder / "style.json")
         def render_version(folder, state, target, inputs):
