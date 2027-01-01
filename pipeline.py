@@ -40,16 +40,7 @@ def plan_hashes(folder, shots, state):
         key = shot["id"]
         prefix = (index, state["topic"], state["mode"])
         content = {k: v for k, v in shot.items() if k != "video_prompt"}
-        digest = fingerprint(*prefix, content)
-        old = state["board"].get(key, {}).get("sha256")
-        if old and old != digest:
-            # Preserve an exact pre-routing schema 2 approval when only missing metadata was added.
-            for missing in (("shows",), ("reason",), ("shows", "reason")):
-                legacy = {k: v for k, v in content.items() if k not in missing}
-                if old == fingerprint(*prefix, legacy):
-                    digest = old
-                    break
-        hashes[key] = digest
+        hashes[key] = fingerprint(*prefix, content)
     return hashes
 
 
@@ -260,6 +251,28 @@ def require_pass(note, target):
     qa.assess(note, {key: "critical" for key in RENDER_CHECKS}, target)
 
 
+def render_blocked(note):
+    answers = note.get("answers")
+    return note.get("verdict") == "blocked" or (isinstance(answers, dict) and any(
+        isinstance(row, dict) and row.get("answer") in ("no", "unsure") for row in answers.values()))
+
+
+def prior_blocks(folder, state, target):
+    """Fold the outgoing version into the streak once, when a new render replaces it."""
+    record = state["renders"].get(target)
+    if not record:
+        return 0
+    count = record.get("prior_blocks", 0)
+    try:
+        note = render_review(folder, target, record)
+        if render_blocked(note):
+            return count + 1
+        require_pass(note, target)
+    except (ValueError, OSError):
+        return count
+    return 0
+
+
 def verify_acceptance(root, folder, shots, state, cards, target):
     inputs = render_input(root, folder, shots, state, cards, target)
     record = render_version(folder, state, target, inputs)
@@ -432,9 +445,10 @@ def next_action(root, folder, state, shots):
         try:
             require_pass(note, target)
         except ValueError as error:
-            answers = note.get("answers")
-            if note.get("verdict") == "blocked" or (isinstance(answers, dict) and any(
-                    isinstance(row, dict) and row.get("answer") in ("no", "unsure") for row in answers.values())):
+            if render_blocked(note):
+                if record.get("prior_blocks", 0) >= state["config"]["corrections"]["max_per_item"]:
+                    return action(target, "blocked", "Render correction limit reached", ["fix"],
+                                  review=note, **version)
                 return action(target, "fix_" + target, "Repair the reviewed defects", ["video", "fix"],
                               review=note, **version)
             return action(target, "inspect_" + target, str(error), ["video"], **version)

@@ -244,6 +244,8 @@ def render(root, folder, shots, state, target):
         require(output.is_file() and output.stat().st_size, "No output returned")
         require(not dest.exists(), "Export already exists")
         output.rename(dest)
-    state["renders"][target] = dict(inputs=inputs, path=str(dest.relative_to(folder)),sha256=qa.digest(dest.read_bytes()))
+    state["renders"][target] = dict(inputs=inputs, path=str(dest.relative_to(folder)),
+                                    sha256=qa.digest(dest.read_bytes()),
+                                    prior_blocks=flow.prior_blocks(folder, state, target))
     flow.save(folder / "state.json", state)
     return dest

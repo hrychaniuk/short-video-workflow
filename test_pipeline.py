@@ -4,12 +4,14 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 
 import board
 import pipeline as flow
 import quality as qa
+import renderer
 import settings
 import short
 
@@ -94,7 +96,7 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(task["action"], "write_board")
             self.assertIn("medium", task["why"])
 
-    def test_schema_two_hints_preserve_approvals(self):
+    def test_schema_two_backfill_reopens_only_board_approval(self):
         self.plan()
         self.submit("s01-start")
         self.submit("s02-start")
@@ -117,8 +119,16 @@ class Pipeline(unittest.TestCase):
         self.assertIn("medium", self.task()["why"])
         creative["answers"]["medium"] = medium
         flow.save(self.folder / "creative.json", creative)
+        task = self.task()
+        self.assertEqual(task["action"], "accept_board")
+        self.assertTrue(flow.status(task).startswith("⚠️ 0 кліпів"))
+        self.assertEqual([row["id"] for row in task["rows"]], ["s01", "s02"])
+        before = qa.read_json(self.folder, "state.json")
+        self.assertEqual(self.state, before)
+        self.decide("board")
+        for key in ("story", "approved", "approvals"):
+            self.assertEqual(self.state[key], before[key])
         self.assertEqual(self.task()["action"], "render_draft")
-        self.assertEqual(self.state, qa.read_json(self.folder, "state.json"))
         self.a["frame"] = "Green disc"
         self.assertEqual(self.task()["action"], "accept_board")
 
@@ -131,6 +141,49 @@ class Pipeline(unittest.TestCase):
         self.state["config"]["safe_area"]["right"] = 0.19
         with self.assertRaisesRegex(ValueError, "box_px.*safe_area"):
             board.validate(self.shots, self.state, self.folder)
+
+    def test_render_budget_counts_versions_and_resets_after_pass(self):
+        self.shots = [dict(self.graphic, scene="Counter")]
+        self.plan()
+        revisions = {"draft": 0, "final": 0}
+
+        def render_inputs(root, folder, shots, state, cards, target):
+            return revisions[target]
+
+        def encode(root, command, entry, composition, output, *args):
+            output.write_bytes(output.name.encode())
+
+        def reviewed(target, verdict):
+            revisions[target] += 1
+            path = renderer.render(short.ROOT, self.folder, self.shots, self.state, target)
+            self.state = settings.episode(self.folder)
+            task = self.task()
+            self.assertEqual(task["action"], "inspect_" + target)
+            report = qa.read_json(self.folder, "review.json")
+            answers = {k:dict(answer="yes", seen="Fixture checked") for k in task["checks"]}
+            if verdict == "blocked":
+                answers["motion"] = dict(answer="no", seen=f"Bad motion in {path.name}")
+            report[target] = dict(verdict=verdict, reviewer="self", sha256=task["sha256"],
+                                  path=task["path"], answers=answers)
+            flow.save(self.folder / "review.json", report)
+            return self.task()
+
+        with patch.object(flow, "render_input", render_inputs), \
+             patch.object(renderer, "build", return_value=self.folder / "entry.tsx"), \
+             patch.object(renderer, "remotion", encode):
+            for target in ("draft", "final"):
+                self.state["config"]["corrections"]["max_per_item"] = 1
+                for _ in range(2):
+                    task = reviewed(target, "blocked")
+                    self.assertEqual(task["action"], "fix_" + target)
+                    self.assertEqual(task["who"], "agent")
+                    self.assertEqual(self.task(), task)
+                    blocked = reviewed(target, "blocked")
+                    self.assertEqual(blocked["action"], "blocked")
+                    self.assertEqual(blocked["who"], "user")
+                    self.assertIn(Path(blocked["path"]).name, blocked["review"]["answers"]["motion"]["seen"])
+                    self.assertEqual(reviewed(target, "pass")["action"], "accept_" + target)
+                self.decide(target)
 
     def test_render_inspection_gates_both_stages(self):
         self.shots = [dict(self.graphic, scene="Counter")]
