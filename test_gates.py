@@ -387,6 +387,7 @@ class Gates(unittest.TestCase):
                              f"media/s01-start-v{version-1:02}.png", reason="Too bright")
             task = self.task()
             self.assertEqual((task["action"], task["who"]), ("generate_image", "agent"))
+            self.assertIn("ask nothing", task["why"])
             # A request that redrew over an earlier version is never the starting point.
             self.assertEqual(task["redraw"], dict(reason="Too bright", request="prompts/s01-start-v01.json"))
             self.picture(version, extra=["media/s01-start-v01.png"])

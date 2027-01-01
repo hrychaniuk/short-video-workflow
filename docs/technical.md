@@ -56,7 +56,7 @@ Commands below follow `python3 short.py`. Use the active episode ID, actual slot
 | limit_reached | The account reserve is reached. Everything done is saved. Tell the author what is left, when the limit resets and which action resume names, then stop. After the reset run `usage ID check` with a fresh reading and continue. |
 | blocked | Explain the exhausted item and propose a specific change to its plan. Independent items are processed first. |
 
-The configured correction budget counts repairs after the original. Use the same --repair-of base for usage reports. The highest numeric version is current. A rejected version cannot be reapproved. Slots are SHOT-start, SHOT-end and SHOT-clip. Critical or major uncertainty blocks approval. Keep self and independent distinct.
+The configured correction budget counts only repairs the agent starts on its own, after the original. The author's rejections of images are unlimited. Use the same --repair-of base for usage reports. The highest numeric version is current. A rejected version cannot be reapproved. Slots are SHOT-start, SHOT-end and SHOT-clip. Critical or major uncertainty blocks approval. Keep self and independent distinct.
 
 ## Shot contract
 

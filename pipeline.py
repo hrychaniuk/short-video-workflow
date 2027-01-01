@@ -703,7 +703,8 @@ def slot_action(folder, sh, key, state, cards):
         if len(failures) > limit and not author:
             return "blocked", failures[-1]["reason"], {}
         return ("make_clip", "No usable version", {}) if clip else (
-            "generate_image", "No usable version", redraw(folder, key, rejected))
+            "generate_image", "Redraw now. The rejection already permits it, so ask nothing" if rejected and author
+            else "No usable version", redraw(folder, key, rejected))
     version = version_info(folder, sh, key, state, cards)
     shown = dict(version)
     if author:
