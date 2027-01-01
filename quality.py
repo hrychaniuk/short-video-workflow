@@ -8,7 +8,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 MODES = ("guided", "assisted", "autonomous")
-CREATIVE = ("opening", "silent_read", "variety", "motion", "necessity", "surprise", "ending")
+CREATIVE = {
+    "opening": "major", "silent_read": "major", "variety": "major", "motion": "major",
+    "necessity": "major", "surprise": "major", "ending": "major", "medium": "critical",
+}
 MOVES = {"push": "Push in", "pull": "Pull back", "pan": "Pan", "tilt": "Tilt",
          "track": "Track", "orbit": "Orbit", "reverse": "Reverse angle", "rise": "Rise"}
 FORMATS = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP"}
@@ -181,6 +184,17 @@ def assess(note, planned, label):
         if row["answer"] != "yes":
             require(level == "cosmetic" and detail(row.get("accepted_reason")),
                     f"{label}: unresolved {level} check {q}")
+
+
+def assess_creative(note, brief, shots):
+    require("medium" in note.get("answers", {}), "Add answers.medium to creative.json with a brief quote and shot IDs")
+    assess(note, CREATIVE, "creative")
+    seen = note["answers"]["medium"]["seen"]
+    quotes = re.findall(r'"([^"]+)"|«([^»]+)»|“([^”]+)”', seen)
+    require(any(q.strip() and q.strip() in brief for match in quotes for q in match),
+            "medium: quote the author's words from idea.md")
+    ids = set(re.findall(r"\bs[0-9]{2,}\b", seen))
+    require(ids and ids <= {sh["id"] for sh in shots}, "medium: name the relevant shot IDs from shots.json")
 
 
 def decision(state, stage, actor, words):

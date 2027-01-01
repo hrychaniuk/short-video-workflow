@@ -1,4 +1,19 @@
 # STEP 5. VIDEO PROMPTS
+## Required draft and final inspection
+
+For render_draft or render_final run the corresponding short.py draft or final command. Assemble the mandatory draft after all required images and scenes are ready. It uses marked placeholders for Flow and previews timing, captions, graphics and available audio. Request clips only after acceptance. For make_clip package missing originals. Never submit to a paid service without explicit authorization. The final must use approved clips with no placeholders.
+
+For inspect_draft or inspect_final play the entire actual export, including transitions and sound. Inspect the frames at phone size. In review.json preserve other entries and write draft or final following the draft example in docs/review.json using the returned path and sha256, reviewer (self or independent), verdict (pass or blocked) and answers. Record yes, no or unsure and specific observed evidence in seen for each question.
+
+- brief — Does the edit match the author's request and approved board?
+- motion — Is the movement physically and visually correct? In a draft verify timing, direction and the marked stand-ins. Identify what still requires a real clip. In the final check the actual action.
+- captions — Are captions readable for long enough in the safe area?
+- overlap — Are labels, subjects, graphics and captions free of unintended overlap?
+
+If captions are absent by design, state that observation. Any failure or uncertainty blocks acceptance. For fix_draft or fix_final correct the source per workflow/fix.md and rerun next. Only show a passing version for acceptance. Reinspect changed files.
+
+## External clip prompts
+
 After draft acceptance, give one settings line, with “trim start” where the storyboard has it, and one filled template in a code block for each missing original clip. Describe what the images really show. For a shot that continues another one, first ask me for the last frame of the finished clip.
 
 Template. Replace the angle brackets and drop a line that has nothing to say:
@@ -30,5 +45,3 @@ Use docs/review.json as the schema. Add a continuity verdict with reviewer and a
 Run review, then pack. On failure keep the package blocked. Share the verified archive link, settings, trim and upload instructions with the usage summary. Remotion applies captions on the timeline. No account records, source photos or internal reviews in the bundle.
 
 Use clips/SLOT-vNN.mp4, where SLOT includes the -clip suffix. Run short.py sheet ID SLOT for metadata validation and the six-frame contact sheet. Inspect the actual clip and sheet against identity and motion. Write review.json clips entries with path, sha256 and plan from inspect_clip, reviewer, verdict and answers. The ZIP is only a manual generator input. Never include fonts, captions or source references. After approval run next. Deliver only an accepted final render.
-
-For render_draft or render_final run the corresponding short.py draft or final command. Check the entire edit for safe placement, timing, transitions, audio and continuity before acceptance. A draft uses marked temporary shots. A final must contain none. Do not order clips before draft acceptance. For make_clip package only missing originals and request the result from the external generator. Never submit to a paid service without explicit authorization.

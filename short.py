@@ -58,6 +58,7 @@ def new(folder, idea, style=None, video_style=None, topic=None, mode=None, model
     look.update(video=motion["video"], video_style=motion["id"])
     for key in ("image", "day", "night", "video"):
         require(look[key].strip(), f"Empty style field {key}")
+    typography.check_safe_area(look["typography"], config["safe_area"])
     assets = typography.check(ROOT / "styles/fonts" / slug(style), look["typography"])
     profile = load(ROOT / "models" / (slug(model) + ".json"))
     require(mode in qa.MODES and (duration is None or duration > 0), "Check mode and duration")
@@ -330,7 +331,10 @@ def main():
         shots = []
     if args.command in ("next", "status"):
         task = pipeline.next_action(ROOT, folder, state, shots)
-        print(pipeline.status(task) if args.command == "status" else json.dumps(task, ensure_ascii=False, indent=2))
+        if args.command == "status":
+            print(pipeline.status(task))
+        else:
+            print(json.dumps(task, ensure_ascii=False, indent=None if "warning" in task else 2))
         return
     if args.command == "context":
         context(folder, state)

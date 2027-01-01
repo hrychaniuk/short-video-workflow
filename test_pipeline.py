@@ -19,13 +19,14 @@ class Pipeline(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name) / "episodes/unit"
-        short.new(self.folder, "A and B")
+        short.new(self.folder, "A to B")
         self.state = settings.episode(self.folder)
-        self.a = dict(id="s01", kind="still", block="a", on_screen=4, captions=[], frame="Blue disc",
+        self.a = dict(id="s01", kind="still", shows="real_still", reason="Study the color",
+                      block="a", on_screen=4, captions=[], frame="Blue disc",
                       light="day", checks={"One disc?":"critical"}, uses=[], no_subject="Simple mark", motion="zoom")
         self.b = dict(self.a, id="s02", frame="Red disc")
         self.graphic = dict(id="s01", kind="graphic", block="a", on_screen=8, captions=[],
-                            scene="Example", props={})
+                            shows="diagram", reason="Compare two sizes", scene="Example", props={})
         self.shots = [self.a, self.b]
 
     def task(self):
@@ -57,6 +58,131 @@ class Pipeline(unittest.TestCase):
         flow.save(self.folder / "review.json", report)
         self.assertEqual(self.task()["action"], "accept_image")
         flow.review_slot(short.ROOT, self.folder, self.shots, self.state, key, path, "agent", "Verified")
+
+    def test_medium_matrix_and_zero_clip_warning(self):
+        for scene in ("LayerRig", "Example"):
+            with self.assertRaisesRegex(ValueError, "s01: real_motion cannot use graphic"):
+                board.validate([dict(self.graphic, shows="real_motion", scene=scene)], self.state)
+        self.shots = [self.graphic]
+        self.plan()
+        self.graphic["props"]["height"] = 120
+        task = self.task()
+        self.assertEqual(task["action"], "accept_board")
+        self.assertEqual(next(iter(task)), "warning")
+        self.assertTrue(flow.status(task).splitlines()[0].startswith("⚠️ 0 кліпів"))
+        self.assertIn("схема кодом", flow.status(task))
+        self.assertEqual(task["totals"]["Remotion"], dict(shots=1, seconds=8))
+        self.assertEqual(task["totals"]["Flow"], dict(shots=0, seconds=0))
+        clip = short.load(short.ROOT / "tests/fixtures/clip.json")
+        self.shots = [clip, self.b, dict(self.graphic, id="s03", on_screen=3)]
+        task = self.task()
+        self.assertNotIn("warning", task)
+        self.assertIn(clip["map"]["D"], flow.status(task))
+        self.assertEqual(task["totals"]["Flow"], dict(shots=1, seconds=5))
+        self.assertEqual(task["totals"]["Remotion"], dict(shots=2, seconds=7))
+        self.assertEqual([r["id"] for r in task["rows"]], ["s01", "s02", "s03"])
+        clip["shows"] = "diagram"
+        self.assertEqual(self.task()["action"], "write_board")
+
+    def test_medium_evidence(self):
+        self.plan()
+        doc = qa.read_json(self.folder, "creative.json")
+        for seen in ('"Invented" s01', '"A to B" s77', '"A to B"', "s01 only"):
+            doc["answers"]["medium"]["seen"] = seen
+            flow.save(self.folder / "creative.json", doc)
+            task = self.task()
+            self.assertEqual(task["action"], "write_board")
+            self.assertIn("medium", task["why"])
+
+    def test_schema_two_hints_preserve_approvals(self):
+        self.plan()
+        self.submit("s01-start")
+        self.submit("s02-start")
+        del self.a["shows"], self.a["reason"], self.b["shows"]
+        for index, shot in enumerate(self.shots):
+            self.state["board"][shot["id"]]["sha256"] = flow.fingerprint(
+                index, self.state["topic"], self.state["mode"], shot)
+        flow.save(self.folder / "state.json", self.state)
+        creative = qa.read_json(self.folder, "creative.json")
+        medium = creative["answers"].pop("medium")
+        flow.save(self.folder / "creative.json", creative)
+        before = {p:p.read_bytes() for p in self.folder.rglob("*") if p.is_file()}
+        task = self.task()
+        self.assertEqual(task["action"], "write_board")
+        self.assertIn("s01: add shows, reason", task["why"])
+        self.assertIn("s02: add shows", flow.status(task))
+        self.assertEqual(before, {p:p.read_bytes() for p in before})
+        self.a.update(shows="real_still", reason="Study the color")
+        self.b.update(shows="real_still")
+        self.assertIn("medium", self.task()["why"])
+        creative["answers"]["medium"] = medium
+        flow.save(self.folder / "creative.json", creative)
+        self.assertEqual(self.task()["action"], "render_draft")
+        self.assertEqual(self.state, qa.read_json(self.folder, "state.json"))
+        self.a["frame"] = "Green disc"
+        self.assertEqual(self.task()["action"], "accept_board")
+
+    def test_safe_area_at_creation_and_validation(self):
+        for edge in ("right", "bottom", "top"):
+            target = self.folder.parent / edge
+            with self.assertRaisesRegex(ValueError, "box_px.*safe_area"):
+                short.new(target, "A to B", overrides={"safe_area": {edge: 0.55}})
+            self.assertFalse(target.exists())
+        self.state["config"]["safe_area"]["right"] = 0.19
+        with self.assertRaisesRegex(ValueError, "box_px.*safe_area"):
+            board.validate(self.shots, self.state, self.folder)
+
+    def test_render_inspection_gates_both_stages(self):
+        self.shots = [dict(self.graphic, scene="Counter")]
+        self.plan()
+        exports = self.folder / "exports"
+        exports.mkdir()
+        cards = flow.verify_plan(short.ROOT, self.folder, self.shots, self.state)
+        for target in ("draft", "final"):
+            self.assertEqual(self.task()["action"], "render_" + target)
+            path = exports / f"unit-{target}-v01.mp4"
+            path.write_bytes(b"mock render")
+            record = dict(path=str(path.relative_to(self.folder)), sha256=qa.digest(path.read_bytes()),
+                          inputs=flow.render_input(short.ROOT, self.folder, self.shots, self.state, cards, target))
+            self.state["renders"][target] = record
+            task = self.task()
+            self.assertEqual(task["action"], "inspect_" + target)
+            self.assertEqual(task["who"], "agent")
+            with self.assertRaisesRegex(ValueError, "inspection"):
+                self.decide(target)
+            report = qa.read_json(self.folder, "review.json")
+            note = dict(verdict="blocked", reviewer="self", sha256=task["sha256"],
+                        answers={k:dict(answer="yes", seen="Fixture checked") for k in task["checks"]})
+            report[target] = note
+            note["answers"]["motion"]["answer"] = "no"
+            for verdict in ("blocked", "pass"):
+                note["verdict"] = verdict
+                flow.save(self.folder / "review.json", report)
+                self.assertEqual(self.task()["action"], "fix_" + target)
+                self.assertEqual(self.task()["who"], "agent")
+                with self.assertRaises(ValueError):
+                    self.decide(target)
+            note["answers"]["motion"]["answer"] = "yes"
+            flow.save(self.folder / "review.json", report)
+            self.assertEqual(self.task()["action"], "accept_" + target)
+            self.assertEqual(self.task()["who"], "user")
+            path.write_bytes(b"replaced")
+            self.assertEqual(self.task()["action"], "render_" + target)
+            with self.assertRaises(ValueError):
+                self.decide(target)
+            record["sha256"] = qa.digest(path.read_bytes())
+            self.assertEqual(self.task()["action"], "inspect_" + target)
+            with self.assertRaisesRegex(ValueError, "stale inspection"):
+                self.decide(target)
+            note["sha256"] = record["sha256"]
+            flow.save(self.folder / "review.json", report)
+            self.decide(target)
+        self.assertEqual(self.task()["action"], "done")
+        report["draft"]["verdict"] = "blocked"
+        flow.save(self.folder / "review.json", report)
+        self.assertEqual(self.task()["action"], "fix_draft")
+        with self.assertRaises(ValueError):
+            self.decide("final")
 
     def test_read_only_and_order(self):
         def snapshot():
@@ -132,7 +258,8 @@ class Pipeline(unittest.TestCase):
 
     def test_time_blocks_playback_and_captions(self):
         clip = short.load(short.ROOT / "tests/fixtures/clip.json")
-        repeat = dict(id="s02", kind="clip", block="a", source="s01", on_screen=3, captions=[],
+        repeat = dict(id="s02", kind="clip", shows="real_motion", reason="Replay the movement",
+                      block="a", source="s01", on_screen=3, captions=[],
                       playback=[{"from":0,"to":6,"rate":2,"reverse":False}])
         self.assertEqual(board.validate([clip, repeat], self.state), 8)
         repeat["playback"][0]["reverse"] = True

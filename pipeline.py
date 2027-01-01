@@ -6,7 +6,7 @@ from pathlib import Path
 import continuity
 import quality as qa
 from quality import require, read_json
-from board import validate
+from board import frames, validate
 from workflow import topics
 
 
@@ -34,9 +34,23 @@ def story_hash(folder):
 def plan_hashes(folder, shots, state):
     validate(shots, state, folder)
     creative = read_json(folder, "creative.json")
-    qa.assess(creative, {k: "major" for k in qa.CREATIVE}, "creative")
-    return {shot["id"]: fingerprint(index, state["topic"], state["mode"],
-            {k: v for k, v in shot.items() if k != "video_prompt"}) for index, shot in enumerate(shots)}
+    qa.assess_creative(creative, qa.local(folder, "idea.md").read_text(encoding="utf8"), shots)
+    hashes = {}
+    for index, shot in enumerate(shots):
+        key = shot["id"]
+        prefix = (index, state["topic"], state["mode"])
+        content = {k: v for k, v in shot.items() if k != "video_prompt"}
+        digest = fingerprint(*prefix, content)
+        old = state["board"].get(key, {}).get("sha256")
+        if old and old != digest:
+            # Preserve an exact pre-routing schema 2 approval when only missing metadata was added.
+            for missing in (("shows",), ("reason",), ("shows", "reason")):
+                legacy = {k: v for k, v in content.items() if k not in missing}
+                if old == fingerprint(*prefix, legacy):
+                    digest = old
+                    break
+        hashes[key] = digest
+    return hashes
 
 
 def slots(shot):
@@ -230,9 +244,26 @@ def render_version(folder, state, target, inputs):
     return record
 
 
+RENDER_CHECKS = ("brief", "motion", "captions", "overlap")
+
+
+def render_review(folder, target, record):
+    report = read_json(folder, "review.json")
+    note = report.get(target) if isinstance(report, dict) else None
+    require(isinstance(note, dict) and note.get("sha256") == record["sha256"]
+            and note.get("path", record["path"]) == record["path"],
+            f"{target}: missing or stale inspection")
+    return note
+
+
+def require_pass(note, target):
+    qa.assess(note, {key: "critical" for key in RENDER_CHECKS}, target)
+
+
 def verify_acceptance(root, folder, shots, state, cards, target):
     inputs = render_input(root, folder, shots, state, cards, target)
     record = render_version(folder, state, target, inputs)
+    require_pass(render_review(folder, target, record), target)
     require(state.get(target, {}).get("render") == record, f"Accept {target} first")
 
 
@@ -252,7 +283,9 @@ def accept(root, folder, shots, state, target, actor, words):
         if target == "final":
             verify_acceptance(root, folder, shots, state, cards, "draft")
         inputs = render_input(root, folder, shots, state, cards, target)
-        state[target] = dict(choice, render=render_version(folder, state, target, inputs))
+        record = render_version(folder, state, target, inputs)
+        require_pass(render_review(folder, target, record), target)
+        state[target] = dict(choice, render=record)
     save(folder / "state.json", state)
 
 
@@ -291,6 +324,41 @@ def slot_action(folder, sh, key, state, cards):
     return None
 
 
+def board_summary(shots, config):
+    """Count screen time once per shot, including repeated uses of clips."""
+    totals = {name: {"shots": 0, "frames": 0} for name in ("Flow", "Remotion")}
+    rows = []
+    descriptions = {}
+    for shot in shots:
+        kind = shot["kind"]
+        owner = "Flow" if kind == "clip" else "Remotion"
+        totals[owner]["shots"] += 1
+        totals[owner]["frames"] += frames(shot["on_screen"], config)
+        label = owner
+        if kind == "graphic":
+            label += " · схема кодом"
+        elif kind == "still":
+            label += " · повільний рух картинки"
+        if "source" in shot:
+            description = descriptions[shot["source"]]
+        elif kind == "clip":
+            movement = next(shot["map"][k].strip() for k in "BCD" if shot["map"][k].strip())
+            description = f"{shot['frame']} → {movement}"
+        elif kind == "graphic":
+            description = shot["reason"]
+        else:
+            description = shot["frame"]
+        descriptions[shot["id"]] = description
+        rows.append(dict(id=shot["id"], seconds=shot["on_screen"], what=description,
+                         who=label, reason=shot["reason"]))
+    for counts in totals.values():
+        counts["seconds"] = counts.pop("frames") / config["output"]["fps"]
+    result = {}
+    if not totals["Flow"]["shots"]:
+        result["warning"] = "⚠️ 0 кліпів Flow. Усі плани виконує Remotion."
+    return dict(result, totals=totals, rows=rows)
+
+
 def next_action(root, folder, state, shots):
     """Read-only, stable action ordering. Never infer approval from a file alone."""
     def action(stage, name, reason, files, slot=None, ready=0, total=1, **extra):
@@ -314,8 +382,10 @@ def next_action(root, folder, state, shots):
         return action("board", "write_board", str(error), ["board", "motion"])
     pending = [k for k, v in hashes.items() if state["board"].get(k, {}).get("sha256") != v]
     if pending:
-        return action("board", "accept_board", "Review " + ", ".join(pending), ["board"],
+        summary = board_summary(shots, state["config"])
+        task = action("board", "accept_board", "Review " + ", ".join(pending), ["board"],
                       pending[0], len(hashes)-len(pending), len(hashes))
+        return {**summary, **task}
     try:
         cards = qa.references(root, folder, shots)
     except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:
@@ -354,6 +424,20 @@ def next_action(root, folder, state, shots):
             record = render_version(folder, state, target, inputs)
         except (ValueError, OSError) as error:
             return action(target, "render_" + target, str(error), ["video"])
+        version = dict(path=record["path"], sha256=record["sha256"], checks=RENDER_CHECKS)
+        try:
+            note = render_review(folder, target, record)
+        except (ValueError, OSError) as error:
+            return action(target, "inspect_" + target, str(error), ["video"], **version)
+        try:
+            require_pass(note, target)
+        except ValueError as error:
+            answers = note.get("answers")
+            if note.get("verdict") == "blocked" or (isinstance(answers, dict) and any(
+                    isinstance(row, dict) and row.get("answer") in ("no", "unsure") for row in answers.values())):
+                return action(target, "fix_" + target, "Repair the reviewed defects", ["video", "fix"],
+                              review=note, **version)
+            return action(target, "inspect_" + target, str(error), ["video"], **version)
         if state.get(target, {}).get("render") != record:
             return action(target, "accept_" + target, "Review " + record["path"], ["video"], path=record["path"])
     return action("done", "done", "Final approved", [], ready=1, path=record["path"])
@@ -367,6 +451,8 @@ LABELS = {
     "write_scene": "Додати сцену", "render_draft": "Зібрати чернетку", "accept_draft": "Погодити чернетку",
     "make_clip": "Підготувати кліп", "inspect_clip": "Перевірити кліп", "reject_clip": "Відхилити кліп",
     "accept_clip": "Прийняти кліп", "render_final": "Зібрати фінал", "accept_final": "Погодити фінал",
+    "inspect_draft": "Перевірити чернетку", "fix_draft": "Виправити чернетку",
+    "inspect_final": "Перевірити фінал", "fix_final": "Виправити фінал",
     "done": "Готово", "blocked": "Вичерпано правки, потрібне рішення",
 }
 
@@ -374,6 +460,18 @@ LABELS = {
 def status(task):
     p = task["progress"]
     who = "Автор" if task["who"] == "user" else "Агент"
-    return ("Епізод | Наступна дія | Слот | Хто | Готово на етапі\n"
-            f"{task['episode']} | {LABELS[task['action']]} | {task['slot'] or '—'} | {who} | "
-            f"{p['ready']}/{p['total']}")
+    lines = [task["warning"]] if "warning" in task else []
+    if task["action"] == "accept_board":
+        lines.extend(f"{owner} · планів {counts['shots']} · {counts['seconds']:g} с"
+                     for owner, counts in task["totals"].items())
+        lines.extend(["| План | Що бачимо | Хто робить |", "|---|---|---|"])
+        for row in task["rows"]:
+            what = " ".join(row["what"].split()).replace("|", r"\|")
+            lines.append(f"| {row['id']} · {row['seconds']:g} с | {what} | {row['who']} |")
+        lines.append("")
+    if task["action"] == "write_board":
+        lines.append(task["why"])
+    lines.append("Епізод | Наступна дія | Слот | Хто | Готово на етапі\n"
+                 f"{task['episode']} | {LABELS[task['action']]} | {task['slot'] or '—'} | {who} | "
+                 f"{p['ready']}/{p['total']}")
+    return "\n".join(lines)

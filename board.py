@@ -11,6 +11,13 @@ import typography
 from workflow import topics
 
 
+KINDS = {
+    "real_motion": ("clip",),
+    "real_still": ("still", "clip"),
+    "diagram": ("graphic", "still"),
+}
+
+
 def time(value):
     require(settings.number(value), "Expected finite seconds")
     return Fraction(str(value))
@@ -98,7 +105,10 @@ def check_shot(shot, state, previous, originals, face):
             caption_lines(text, *face)
     topics.validate(shot, state)
     kind = shot["kind"]
-    require(kind in ("graphic", "still", "clip"), "Invalid kind")
+    shows = shot["shows"]
+    require(shows in KINDS, "Expected shows: real_motion, real_still or diagram")
+    require(kind in KINDS[shows], f"{shows} cannot use {kind}. Choose {' or '.join(KINDS[shows])}")
+    require(qa.detail(shot["reason"]), "Explain the medium in reason")
     if kind == "graphic":
         require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", shot["scene"]) and
                 isinstance(shot["props"], dict), "Invalid scene or props")
@@ -120,7 +130,6 @@ def check_shot(shot, state, previous, originals, face):
                 "Expected slow pan or zoom motion")
         require(not shot.get("end_image"), "Still requires a single frame")
         return length
-    require(qa.detail(shot["reason"]), "Explain why Remotion alone cannot produce this clip")
     require(shot.get("start", "cut") in ("cut", "continue"), "Invalid start")
     if shot.get("start") == "continue":
         require(previous and previous.get("kind") == "clip" and "source" not in previous
@@ -131,7 +140,8 @@ def check_shot(shot, state, previous, originals, face):
     require(shot["risk"] in ("low", "medium", "high"), "Invalid risk")
     if shot["risk"] == "high":
         require(qa.detail(shot.get("fallback")), "Missing fallback")
-    require(type(shot["end_image"]) is bool and (not shot["end_image"] or state["end_frame"]),
+    end_image = shot.get("end_image", False)
+    require(type(end_image) is bool and (not end_image or state["end_frame"]),
             "Unsupported end frame")
     require(qa.detail(shot["end"]), "Missing destination")
     require(shot["camera"] == qa.camera(shot), "Inconsistent camera direction")
@@ -139,7 +149,7 @@ def check_shot(shot, state, previous, originals, face):
     require(set(groups) == set("ABCD") and all(isinstance(x, str) for x in groups.values()),
             "Expected strings for groups A-D")
     require(any(groups[k].strip() for k in "BCD"), "Missing action")
-    if groups["D"].strip() and shot["end_image"]:
+    if groups["D"].strip() and end_image:
         require(qa.detail(shot.get("transient_plan")), "Explain transient handling at the end")
     return length
 
@@ -147,6 +157,15 @@ def check_shot(shot, state, previous, originals, face):
 def validate(shots, state, folder=None):
     require(isinstance(shots, list) and shots, "Add shots to shots.json")
     config = state["config"]
+    missing = []
+    for index, shot in enumerate(shots, 1):
+        if isinstance(shot, dict):
+            fields = [key for key in ("shows", "reason") if not shot.get(key)]
+            if fields:
+                missing.append(f"{shot.get('id', index)}: add {', '.join(fields)}")
+    require(not missing, "Update shots.json in place. " + ". ".join(missing))
+    if folder:
+        typography.check_safe_area(qa.read_json(folder, "style.json")["typography"], config["safe_area"])
     fps = config["output"]["fps"]
     face = caption_font(folder, config) if folder and any(
         isinstance(sh, dict) and sh.get("captions") for sh in shots) else None

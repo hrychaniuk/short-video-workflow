@@ -2,6 +2,10 @@
   "reviewer": "self",
   "verdict": "pass",
   "answers": {
+    "medium": {
+      "answer": "yes",
+      "seen": "\"A to B\" — s01 compares A and B on the same scale."
+    },
     "opening": {
       "answer": "yes",
       "seen": "A fills the frame."

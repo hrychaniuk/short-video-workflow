@@ -26,7 +26,7 @@ class Workflow(unittest.TestCase):
         switch.start()
         self.addCleanup(switch.stop)
         self.folder = root / "episodes/test"
-        short.new(self.folder, "Test", "ink", overrides={"duration": {"block": [1, 20]}})
+        short.new(self.folder, "A to B", "ink", overrides={"duration": {"block": [1, 20]}})
         self.state = short.load(self.folder / "state.json")
         self.style = short.load(self.folder / "style.json")
         def render_version(folder, state, target, inputs):
@@ -146,7 +146,11 @@ class Workflow(unittest.TestCase):
         inputs = pipe.render_input(short.ROOT, folder, shots, self.state, cards, target)
         record = dict(inputs=inputs, path="exports/test-" + target + "-v01.mp4", sha256="fixture")
         self.state["renders"][target] = record
-        self.state[target] = dict(render=record)
+        report = short.load(folder / "review.json")
+        report[target] = dict(reviewer="self", verdict="pass", sha256=record["sha256"],
+                              answers={k: dict(answer="yes", seen="Fixture checked") for k in pipe.RENDER_CHECKS})
+        short.save(folder / "review.json", report)
+        self.decide(target, shots)
 
     def accept(self, shots):
         short.save(self.folder / "shots.json", shots)
@@ -665,6 +669,9 @@ class Workflow(unittest.TestCase):
 
     def test_rotation_needs_intermediate_and_rear_evidence(self):
         cards, plan = self.turning_subject()
+        del self.shot["end_image"]
+        self.board([self.shot])
+        self.assertEqual(list(pipe.slots(self.shot)), ["s01-start"])
         for index in (1, 2):
             point = plan["route"][index]
             original = point["view"]

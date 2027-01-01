@@ -20,9 +20,19 @@ Pointing out a defect requests a focused repair within the configured budget. Th
 
 ## How shots become a video
 
-- **Still** uses a single approved frame with gentle camera motion. Complex or recurring subjects require verified views of all visible parts.
-- **Graphic** uses data, overlays, an episode scene or movable transparent layers. It can work without generated frames.
-- **Clip** needs realistic environmental change or a new view. A marked preview stands in until draft approval. Reuse an existing clip with another segment or speed when appropriate.
+At board approval the agent shows what each shot depicts, who makes it, and total shots and screen seconds per tool. With zero Flow clips, the warning comes first.
+
+| What the viewer sees | Who makes it |
+|---|---|
+| Physical movement in a setting, including mechanisms | Flow |
+| A stationary subject seen from changing viewpoints | Flow |
+| Gentle camera movement over a still picture | Remotion |
+| Exact quantities, comparisons or internal structure | Remotion with a coded diagram or still illustration |
+| Captions, overlays, audio, editing and export | Remotion |
+
+Complex subjects keep their reference library of views and parts. Flow usually needs one complete starting image in context. Add an end image only for a precise final position. Physical motion of photographic parts belongs in Flow.
+
+The mandatory draft marks placeholders for pending clips. The agent checks both the draft and the final before approval, repairs technical defects and reviews each changed export.
 
 ```mermaid
 flowchart TD
@@ -30,10 +40,10 @@ flowchart TD
     F --> S{Story accepted?}
     S -- Revise --> F
     S -- Yes --> B[Time each idea and plan shots]
-    B --> T{Can Remotion handle it?}
-    T -- Still motion --> A[Still and motion]
-    T -- Data or layers --> G[Graphic and props]
-    T -- Realistic change --> C[Clip with a reason and keyframes]
+    B --> T{What does the viewer see?}
+    T -- Physical action or viewpoint change --> C[Flow clip with a full start image]
+    T -- Gentle motion over a still --> A[Remotion still]
+    T -- Numbers or structure --> G[Remotion diagram]
     A --> P{Board accepted?}
     G --> P
     C --> P
@@ -49,7 +59,10 @@ flowchart TD
     Y --> Q
     Q -- No --> W[Resolve episode scenes and audio]
     W --> D[Remotion draft with marked placeholders]
-    D --> V{Timing and story accepted?}
+    D --> DI{Draft inspection passed?}
+    DI -- Blocked --> DF[Agent fixes draft inputs]
+    DF --> D
+    DI -- Yes --> V{Timing and story accepted?}
     V -- Revise --> B
     V -- Yes --> K{Missing original clips?}
     K -- Yes --> Z[Manual generator package]
@@ -57,7 +70,10 @@ flowchart TD
     O -- Reject --> K
     O -- Accept --> K
     K -- No --> H[Remotion final with verified assets]
-    H --> U{Final accepted?}
+    H --> FI{Final inspection passed?}
+    FI -- Blocked --> FF[Agent fixes final inputs]
+    FF --> H
+    FI -- Yes --> U{Final accepted?}
     U -- Revise --> B
     U -- Yes --> E[Deliver versioned MP4]
 ```

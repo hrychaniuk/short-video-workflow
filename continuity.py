@@ -97,7 +97,7 @@ def resolve(shots, cards, inspect_file):
                 demand(len(route) == 1 and shot["move"]["kind"] not in ("orbit", "reverse"),
                        f"{tag}: declare the visibility change")
             else:
-                demand(len(route) >= 3 and shot["end_image"],
+                demand(len(route) >= 3,
                        f"INCOMPLETE_ROUTE {tag}: cover start, intermediate and end or split the shot")
             resolved = [resolve_view(key, item, step, sid, inspect_file) for step in route]
             if change != "none":

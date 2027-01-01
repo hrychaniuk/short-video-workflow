@@ -27,14 +27,16 @@ class Integration(unittest.TestCase):
         short.new(self.folder, "A to B", mode="autonomous", duration=12)
         self.state = settings.episode(self.folder)
         shared = dict(block="a", on_screen=3, captions=[])
-        first = dict(shared, id="s01", kind="still", motion="pan", uses=[], no_subject="Flat field",
+        first = dict(shared, id="s01", kind="still", motion="pan",
+                     shows="real_still", reason="Pan over a static surface", uses=[], no_subject="Flat field",
                      frame="Blue field", light="day", checks={"Blue field?":"critical"})
         second = short.load(ROOT / "tests/fixtures/clip.json")
         second.update(id="s02", trim=3, on_screen=3, captions=[{"from":0,"to":3,"text":"Зміна"}],
                       overlays=[dict(scene="Counter",props=dict(x=0,y=0,**{"from":0,"to":1}))])
         third = dict(shared, id="s03", kind="graphic", scene="Compare",
+                     shows="diagram", reason="Compare exact values",
                      props=dict(left=dict(label="A",value=40),right=dict(label="B",value=80)))
-        self.shots = [first, second, third, dict(shared,id="s04",kind="graphic",scene="Example",props={})]
+        self.shots = [first, second, third, dict(third, id="s04", scene="Example", props={})]
         self.mock_clip = None
 
     def task(self):
@@ -95,6 +97,11 @@ class Integration(unittest.TestCase):
         self.state["renders"][target] = dict(
             inputs=flow.render_input(ROOT,self.folder,self.shots,self.state,cards,target),
             path=receipt.name,sha256=qa.digest(receipt.read_bytes()))
+        task = self.assert_task("inspect_" + target)
+        report = qa.read_json(self.folder, "review.json")
+        report[target] = dict(reviewer="self", verdict="pass", path=task["path"], sha256=task["sha256"],
+                              answers={k: dict(answer="yes", seen="Fixture checked") for k in task["checks"]})
+        flow.save(self.folder / "review.json", report)
         self.accept(target)
         return data
 

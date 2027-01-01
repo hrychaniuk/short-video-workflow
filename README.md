@@ -22,9 +22,19 @@
 
 ## Як будується ролик
 
-- **Кадр** дає повільне наближення чи зміщення. Для складних об’єктів агент завчасно збирає потрібні ракурси й перевіряє деталі.
-- **Графіка** показує порівняння, зміну чисел, графіки, підписи або рух окремих прозорих шарів. Може працювати без генератора картинок.
-- **Кліп** потрібен для реалістичного руху чи зміни ракурсу. У чернетці він має помітну позначку. Один отриманий кліп можна використати повторно з іншою швидкістю або фрагментом.
+На погодженні розкадровки чат покаже таблицю «План → Що бачимо → Хто робить» і підсумує кількість планів та секунди для кожного інструмента. Якщо кліпів Flow немає, попередить про це в першому рядку.
+
+| Що бачимо | Хто робить |
+|---|---|
+| Фізичний рух у сцені, зокрема робота механізму | Flow |
+| Нерухомий об’єкт, навколо якого змінюється ракурс | Flow |
+| Повільне наближення або панорама по статичній картинці | Remotion |
+| Точні числа, порівняння, будова окремого вузла | Remotion · схема кодом або готова ілюстрація |
+| Титри, накладки, звук, монтаж і експорт | Remotion |
+
+Для складних об’єктів агент збере бібліотеку ракурсів і деталей. Для Flow зазвичай вистачить повного стартового кадру в середовищі. Кінцевий кадр потрібен, коли важливе точне положення наприкінці. Фотографічні деталі механізму в русі залишаються у Flow.
+
+Чернетка обов’язкова. На місці майбутніх кліпів видно позначені тимчасові кадри. Агент перевіряє чернетку й фінал перед погодженням. Якщо є технічна помилка, він виправляє її й повторно перевіряє файл.
 
 ```mermaid
 flowchart TD
@@ -32,10 +42,10 @@ flowchart TD
     F --> S{Story accepted?}
     S -- Revise --> F
     S -- Yes --> B[Time each idea and plan shots]
-    B --> T{Can Remotion handle it?}
-    T -- Still motion --> A[Still and motion]
-    T -- Data or layers --> G[Graphic and props]
-    T -- Realistic change --> C[Clip with a reason and keyframes]
+    B --> T{What does the viewer see?}
+    T -- Physical action or viewpoint change --> C[Flow clip with a full start image]
+    T -- Gentle motion over a still --> A[Remotion still]
+    T -- Numbers or structure --> G[Remotion diagram]
     A --> P{Board accepted?}
     G --> P
     C --> P
@@ -51,7 +61,10 @@ flowchart TD
     Y --> Q
     Q -- No --> W[Resolve episode scenes and audio]
     W --> D[Remotion draft with marked placeholders]
-    D --> V{Timing and story accepted?}
+    D --> DI{Draft inspection passed?}
+    DI -- Blocked --> DF[Agent fixes draft inputs]
+    DF --> D
+    DI -- Yes --> V{Timing and story accepted?}
     V -- Revise --> B
     V -- Yes --> K{Missing original clips?}
     K -- Yes --> Z[Manual generator package]
@@ -59,7 +72,10 @@ flowchart TD
     O -- Reject --> K
     O -- Accept --> K
     K -- No --> H[Remotion final with verified assets]
-    H --> U{Final accepted?}
+    H --> FI{Final inspection passed?}
+    FI -- Blocked --> FF[Agent fixes final inputs]
+    FF --> H
+    FI -- Yes --> U{Final accepted?}
     U -- Revise --> B
     U -- Yes --> E[Deliver versioned MP4]
 ```

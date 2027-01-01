@@ -8,7 +8,9 @@ Apply production steps only to creating or revising videos. Speak concise Ukrain
 
 Use the project virtual environment and the action table in docs/technical.md. Create a fresh ID with short.py new, then read `short.py config ID`. Use the frozen settings for dimensions, safe areas, limits and defaults. Plan with duration.default or duration.single_clip unless given an explicit target. Keep the brief, facts, story, media, audio and custom scenes under episodes/ID/. Preserve older versions. Share a component only after use in two different episodes and only if independent of subject matter.
 
-Check facts before planning. Choose Remotion first for timing, graphic scenes, moving layers, overlays and still motion. Reserve generated clips for realistic environments or viewpoint changes. Explain why each is necessary. Never simulate photoreal objects with code. No paid service without explicit permission. Review the local draft before requesting any external clips. Deliver the verified final MP4.
+Check facts before planning. Follow the medium matrix in workflow/board.md. Default physical movement, including mechanisms, to Flow. A real object in its environment can never be a diagram. Use Remotion for precise diagrams, charts, gentle motion over a still, captions, overlays and editing. Keep LayerRig and custom scenes for diagrams and collage. Never move photographic parts to imitate physical motion. Plan one full start frame per original clip and add an end frame only for an exact landing.
+
+Show the board breakdown before approval. Always assemble a draft after images are ready. Inspect each draft and final before asking for acceptance. Repair blocked renders directly. Request external clips only after draft acceptance. No paid service without explicit permission. Deliver the verified final MP4.
 
 For every complex or recurring subject follow workflow/masters.md before drawing. Trace all revealed surfaces even with a fixed camera. Use actual references. Never invent unseen geometry. Freeze the theme and its Ukrainian typography. Never embed text in generated images. Attach the prepared references and preserve exact prompts. Follow workflow/usage.md around every generation, including failures and edits. Report measured usage or its absence before another call.
 
@@ -16,7 +18,7 @@ Inspect real pixels per workflow/reviewer.md. Use a separate read-only reviewer 
 
 ## Decisions
 
-Assisted asks for story, board, draft and final. Guided asks for every acceptance. Autonomous handles every acceptance. Use the configured mode unless explicitly overridden. Record real user words or the agent's rationale. Never count rejection as approval. Show the result first. Use up to four short lines with one decision, relevant emoji, scope and cost. During corrections send a brief status without another permission question.
+Assisted asks for story, board, draft and final. Guided asks for every acceptance. Autonomous handles every acceptance. Use the configured mode unless explicitly overridden. Record real user words or the agent's rationale. Never count rejection as approval. Show the result first. After the result or table use at most four short lines. Use 🎯 for the action and scope, 🔒 for what stays fixed, ⚠️ for material risk or cost, and 👉 for a single decision. Omit unnecessary lines. Keep creative decisions with the author in assisted mode. Fix technical defects within budget and send a brief status without another permission question.
 
 ## One action at a time
 

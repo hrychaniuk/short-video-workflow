@@ -2,6 +2,7 @@
   "id": "s01",
   "block": "a",
   "kind": "clip",
+  "shows": "real_motion",
   "on_screen": 5,
   "seconds": 6,
   "trim": 1,

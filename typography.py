@@ -14,6 +14,16 @@ ALPHABET = ("\u0410\u0411\u0412\u0413\u0490\u0414\u0415\u0404\u0416\u0417\u0418"
             "\u0422\u0423\u0424\u0425\u0426\u0427\u0428\u0429\u042c\u042e\u042f")
 
 
+def check_safe_area(preset, area):
+    """Compare pixel edges on the preset canvas, before proportional scaling."""
+    width, height = preset["canvas"]
+    x, y, w, h = preset["box_px"]
+    require(w > 0 and h > 0 and x >= 0 and y >= round(height * area["top"])
+            and x + w <= round(width * (1 - area["right"]))
+            and y + h <= round(height * (1 - area["bottom"])),
+            "Caption box_px must fit inside safe_area")
+
+
 def check(base, settings):
     name = settings["file"]
     require(Path(name).name == name and name.lower().endswith(".ttf"), "Expected a TTF filename")

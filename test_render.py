@@ -30,7 +30,8 @@ class RenderTest(unittest.TestCase):
 export default ({props,progress}) => <div style={{width:'100%',height:'100%',
   background:progress===1 ? props.last : props.color}}/>;
 """)
-            base = dict(kind="graphic", block="a", scene="Field", captions=[], on_screen=3)
+            base = dict(kind="graphic", shows="diagram", reason="Compare color fields",
+                        block="a", scene="Field", captions=[], on_screen=3)
             shots = [
                 dict(base, id="s01", transition="fade", props=dict(color="#ffc000", last="#ff0000"),
                      captions=[{"from":0,"to":1,"text":"Титр"}],

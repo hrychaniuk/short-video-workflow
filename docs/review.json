@@ -19,6 +19,18 @@
       }
     }
   },
+  "draft": {
+    "path": "exports/example-draft-v01.mp4",
+    "sha256": "Copy the SHA-256 from inspect_draft for the file actually watched",
+    "reviewer": "self",
+    "verdict": "pass",
+    "answers": {
+      "brief": {"answer": "yes", "seen": "The opening disc and the final comparison follow the selected story."},
+      "motion": {"answer": "yes", "seen": "The marked opening holds for five seconds. Particle movement awaits the Flow clip."},
+      "captions": {"answer": "yes", "seen": "Both lines stay visible through the comparison."},
+      "overlap": {"answer": "yes", "seen": "The counter stops above the caption panel."}
+    }
+  },
   "continuity": {
     "reviewer": "self",
     "verdict": "pass",
