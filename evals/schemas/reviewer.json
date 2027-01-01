@@ -1,0 +1,23 @@
+{
+  "type":"object","additionalProperties":false,
+  "required":["schema","type","title","split","questions","expected","defects","source","confirmed"],
+  "properties":{
+    "schema":{"type":"integer","const":1},
+    "type":{"const":"reviewer"},
+    "title":{"type":"string","minLength":1},
+    "split":{"enum":["work","holdout"]},
+    "questions":{"type":"object","minProperties":1,"additionalProperties":{"enum":["critical","major","cosmetic"]}},
+    "expected":{"type":"object","additionalProperties":false,"required":["verdict","answers"],"properties":{
+      "verdict":{"enum":["pass","blocked"]},
+      "answers":{"type":"object","additionalProperties":{"enum":["yes","no","unsure"]}}
+    }},
+    "defects":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["question","where","author_words"],"properties":{
+      "question":{"type":"string","minLength":1},"where":{"type":"string","minLength":1},"author_words":{"type":"string","minLength":1}
+    }}},
+    "source":{"type":"object","required":["episode","file","sha256"],"properties":{
+      "episode":{"type":"string","minLength":1},"file":{"type":"string","minLength":1},
+      "time":{"type":"number","minimum":0},"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"}
+    }},
+    "confirmed":{"type":"object","required":["words","date"],"properties":{"words":{"const":"+"},"date":{"type":"string","format":"date"}}}
+  }
+}
