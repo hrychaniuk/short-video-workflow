@@ -1,66 +1,66 @@
-# Пропозиція: один чат керує, решта виконує
+# Proposal: one chat leads, the rest execute
 
-Статус: чернетка від 1 січня 2027 року. Не затверджено й не зроблено. Чинні правила описані в [AGENTS.md](../../AGENTS.md), цей файл їх не змінює.
+Status: draft of 1 January 2027. Not approved and not built. The current rules are in [AGENTS.md](../../AGENTS.md) and this file does not change them.
 
-## Навіщо
+## Why
 
-Зараз автор працює у двох чатах: один планує та перевіряє, другий малює. Автор сам переносить між ними рішення. Чат, який малює, щоразу читає правила, нотатки й історію, хоча промпт уже готовий.
+The author now works in two chats. One plans and reviews, the other draws. The author carries decisions between them by hand. The drawing chat reads the rules, notes and history again each time, even though the prompt is already written.
 
-В одній серії лічильник п’ятигодинного ліміту Codex показав приблизно таке:
+In one episode the five-hour Codex limit moved roughly like this:
 
-| На що пішло | Частка ліміту |
+| Spent on | Share of the limit |
 |---|---|
-| Старт чату: правила, нотатки, історія | 25% |
-| Перевірка одного кадру, відхилення, новий промпт | 25% |
-| Перевірка аркуша еталонів і правка плану | 13% |
-| Чотири картинки | 8% |
+| Starting the chat: rules, notes, history | 25% |
+| Checking one frame, rejecting it, writing a new prompt | 25% |
+| Checking the masters sheet and editing the plan | 13% |
+| Four images | 8% |
 
-Це різниця між записами до й після дій. Лічильник може запізнюватися, тому цифри орієнтовні. Відтоді автоматичні перевірки картинок уже прибрано.
+These are differences between readings before and after each step. The counter may lag, so the numbers are approximate. Automatic image checks have been removed since then.
 
-## Ідея
+## Idea
 
-Автор пише лише в один чат. Цей чат веде серію, показує результат і питає рішення. Картинку малює окремий короткий запуск Codex: одне завдання, дешева модель, без історії та правил проєкту.
+The author writes in one chat only. That chat runs the episode, shows results and asks for decisions. Each image is drawn by a separate short Codex run: one task, a low-cost model, no history and no project rules.
 
 ```mermaid
 flowchart TD
-    A[Автор] <--> B[Головний чат]
-    B --> C[Код: наступна дія, перевірки, ліміт]
-    B --> D[Запуск Codex: одна картинка]
-    D --> E[Нова версія кадру]
+    A[Author] <--> B[Lead chat]
+    B --> C[Code: next action, checks, limit]
+    B --> D[Codex run: one image]
+    D --> E[New frame version]
     E --> C
-    B -. за потреби .-> F[Дешевий агент: пошук, звірка]
-    B -. на прохання автора .-> G[Перевірка кадру]
+    B -. when needed .-> F[Low-cost agent: search, comparison]
+    B -. when the author asks .-> G[Frame check]
 ```
 
-## Хто що робить
+## Who does what
 
-| Робота | Виконавець | Чому |
+| Work | Done by | Why |
 |---|---|---|
-| Розмова, факти, сюжет, плани, промпти | Головний чат, сильна модель | Помилка тут найдорожча |
-| Ескізи, еталони, кадри | Запуск Codex, дешева модель | Промпт і зразки вже готові |
-| Пошук у файлах, звірка списків | Дешевий агент головного чату | Проста робота з чітким результатом |
-| Розмір файлу, ризики, напрямки, погодження, ліміт | Код | Не витрачає ліміту моделей |
-| Перевірка кадру | Головний чат, лише на прохання автора | Автор сам приймає картинки |
-| Кліпи | Flow, вручну | Без змін |
+| Conversation, facts, story, plans, prompts | Lead chat on a strong model | Mistakes cost the most here |
+| Sketches, masters, frames | Codex run on a low-cost model | The prompt and references are ready |
+| Searching files, comparing lists | Low-cost agent of the lead chat | Simple work with a clear result |
+| File size, risks, directions, approvals, limit | Code | Uses no model limit |
+| Frame check | Lead chat, only when the author asks | The author judges images |
+| Clips | Flow, by hand | Unchanged |
 
-Дрібну справу на кілька команд головний чат робить сам. Окремий агент теж має прочитати завдання й файли, тому на дрібницях він дорожчий.
+The lead chat does small tasks of a few commands itself. A separate agent also has to read its task and files, so it costs more on small work.
 
-## Як малюється один кадр
+## How one frame is drawn
 
-1. `next` повертає `generate_image`, а `prepare` дає зразки, панель ескізу та обов’язкову фразу.
-2. Головний чат складає запит і зберігає його в `prompts/SLOT-vNN.json`.
-3. Код перевіряє, що серед зразків немає старої версії цього кадру чи кадру іншої сцени, і що лишилося понад 20% ліміту.
-4. Код створює порожню тимчасову папку й копіює туди лише потрібні зразки. Правил, історії та інших файлів серії там немає.
-5. Codex отримує промпт, зразки й одне завдання: намалювати одну картинку точно за запитом.
-6. Код забирає рівно один новий файл, перевіряє формат і розмір та зберігає його як нову версію. Наявні файли не перезаписує.
-7. Витрати записуються в `usage.json`, зокрема після невдалої спроби.
-8. Головний чат показує референс, ескіз, новий кадр і таблицю елементів та чекає на рішення.
+1. `next` returns `generate_image`. `prepare` gives the references, the sketch panel and the required guide sentence.
+2. The lead chat writes the request and saves it in `prompts/SLOT-vNN.json`.
+3. The code checks that the references contain no earlier version of this frame and no frame of another shot, and that more than 20% of the limit is left.
+4. The code creates an empty temporary folder and copies only the needed references into it. It holds no rules, history or other episode files.
+5. Codex receives the prompt, the references and one task: draw one image exactly as requested.
+6. The code takes exactly one new file, checks its format and size, and saves it as a new version. It never overwrites a file.
+7. Usage goes into `usage.json`, including after a failed attempt.
+8. The lead chat shows the reference, the sketch, the new frame and the element table, then waits for the decision.
 
-Після «ні» все повторюється з останнім чистим промптом і однією названою правкою. Стара картинка до запиту не додається.
+After a no the same steps run again with the last clean prompt and the one change the author named. The old image is never attached.
 
-## Як це може виглядати в коді
+## How it could look in code
 
-Одна нова команда, наприклад `short.py draw ID SLOT`. Вона виконує кроки 3–7. Запуск подібний до того, що вже є в [evals/run.py](../../evals/run.py):
+One new command, for example `short.py draw ID SLOT`, covers steps 3 to 7. The launch follows the one already in [evals/run.py](../../evals/run.py):
 
 ```text
 codex exec --ephemeral --json --skip-git-repo-check
@@ -69,52 +69,52 @@ codex exec --ephemeral --json --skip-git-repo-check
   --image anchor.png --image masters.png --image panel.png
 ```
 
-Модель і рівень міркування варто задати в налаштуваннях, а не в коді. Назву моделі оберемо після проби.
+The model and effort belong in the configuration, not in code. The model is chosen after the trial.
 
-## Що вже перевірено
+## Already checked
 
-- Codex є всередині застосунку ChatGPT, вхід виконано через ChatGPT. Команди `codex` у `PATH` немає, тому шлях доведеться задати.
-- Функція `image_generation` увімкнена й позначена як стабільна.
-- `codex exec` приймає зразки, модель і рівень міркування та вміє працювати без історії.
-- [Документація Codex](https://developers.openai.com/codex/subagents) дозволяє задавати модель для кожного агента. Є [скарги](https://community.openai.com/t/issue-where-chatgpt-codex-sub-agents-inherit-the-parent-model-instead-of-using-the-model-specified-in-the-agent-configuration/1386539), що агенти все одно беруть модель головного чату. Окремий запуск із `--model` від цього не залежить.
+- Codex ships inside the ChatGPT app and is signed in through ChatGPT. There is no `codex` command in `PATH`, so its path has to be configured.
+- The `image_generation` feature is on and marked stable.
+- `codex exec` accepts images, a model and an effort level, and can run without history.
+- The [Codex documentation](https://developers.openai.com/codex/subagents) allows a model per agent. Some users [report](https://community.openai.com/t/issue-where-chatgpt-codex-sub-agents-inherit-the-parent-model-instead-of-using-the-model-specified-in-the-agent-configuration/1386539) that agents still inherit the model of the main chat. A separate run with `--model` does not depend on that.
 
-## Чого ще не знаємо
+## Still unknown
 
-- Чи малює `codex exec` без участі людини й куди саме зберігає файл.
-- Чи так само добре він тримається трьох зразків, як звичайний чат.
-- Чи залежить ціна самої картинки від обраної моделі чату.
-- Як прочитати відсоток ліміту без відкритого чату. `--json` показує токени, але не відсоток.
-- Чи не змінить дешева модель промпт перед малюванням.
+- Whether `codex exec` draws without a person present, and where it saves the file.
+- Whether it follows three references as well as a regular chat does.
+- Whether the cost of the image itself depends on the chosen chat model.
+- How to read the limit percentage without an open chat. `--json` reports tokens, not the percentage.
+- Whether a low-cost model rewrites the prompt before drawing.
 
-## Ризики
+## Risks
 
-| Ризик | Що робимо |
+| Risk | Response |
 |---|---|
-| Виходить гірша картинка | Порівнюємо з кадром зі звичайного чату, лишаємо кращий спосіб |
-| Платний API замість ліміту підписки | Прибираємо `OPENAI_API_KEY` із середовища запуску й зупиняємося, якщо вхід не через ChatGPT |
-| Ліміт згорає без нагляду | Один запуск за раз, межа 20%, жодних автоматичних повторів |
-| Два чати пишуть в одну серію | Малювання блокує серію. Другий запуск отримує зрозумілу відмову |
-| Оновлення застосунку змінює шлях або параметри | Перевіряємо перед запуском. Якщо щось не так, малюємо у звичайному чаті |
-| Росте витрата головного чату | Кожен великий етап починаємо в новому чаті, стан серії лежить у файлах |
+| The image is worse | Compare with a frame from a regular chat and keep the better way |
+| A paid API is used instead of the subscription limit | Remove `OPENAI_API_KEY` from the run and stop if the sign-in is not through ChatGPT |
+| The limit burns unattended | One run at a time, the 20% reserve, no automatic retries |
+| Two chats write to one episode | Drawing locks the episode and a second run gets a clear refusal |
+| An app update changes the path or options | Check before each run and fall back to a regular chat |
+| The lead chat uses more | Start each large stage in a new chat, since the episode state lives in files |
 
-## Що не змінюється
+## What stays the same
 
-- Кожну картинку приймає автор. Після показу робота зупиняється.
-- Платні сервіси, кліпи й кредити лише з окремого дозволу.
-- Факти, сюжет, розкадровка й промпти перевіряються, як зараз.
-- Звичайний чат Codex лишається запасним способом.
+- The author accepts every image. Work stops after it is shown.
+- Paid services, clips and credits need separate permission.
+- Facts, story, board and prompts are checked as they are now.
+- A regular Codex chat remains the fallback.
 
-## Перевірка ідеї
+## Trial
 
-1. **Одна картинка.** Беремо готовий промпт і малюємо один кадр через `codex exec`. Записуємо ліміт до й після, час і токени.
-2. **Порівняння.** Кладемо поруч з ескізом і кадром, зробленим у звичайному чаті.
-3. **Рішення.** Робимо команду, якщо картинка не гірша, файл зберігається без ручних дій, а весь кадр разом зі стартом коштує помітно менше, ніж у звичайному чаті.
-4. **Одна серія.** Проходимо нею повністю й лише тоді змінюємо типовий порядок.
+1. **One image.** Draw one frame from a ready prompt through `codex exec`. Record the limit before and after, the time and the tokens.
+2. **Comparison.** Put it beside the sketch and a frame made in a regular chat.
+3. **Decision.** Build the command if the image is no worse, the file is saved without manual steps, and the frame including startup costs clearly less than in a regular chat.
+4. **One episode.** Finish a whole episode this way before changing the default.
 
-Перший крок витрачає ліміт, тому потребує окремого «так» автора.
+The first step spends the limit, so it needs the author's separate yes.
 
-## Рішення за автором
+## Open decisions for the author
 
-- Чи пробуємо на одному кадрі, і на якому.
-- Який чат головний: Claude чи Codex. Якщо головний Codex, схема та сама, але планування й малювання ділять один ліміт.
-- Чи потрібні дешеві агенти для дрібної роботи відразу, чи спершу лише малювання.
+- Whether to try one frame, and which one.
+- Which chat leads, Claude or Codex. If Codex leads, the design is the same but planning and drawing share one limit.
+- Whether to add low-cost agents for small work at once or start with drawing only.
