@@ -20,7 +20,7 @@ Pointing out a defect requests a focused repair within the configured budget. Th
 
 ## How shots become a video
 
-A reference image sets the look of the whole video. Before board approval the agent draws a sheet of rough sketches covering every shot. Any plan change needs a new sketch and a new approval. Each new image is shown beside the reference.
+A reference image sets the look of the whole video. Before board approval the agent draws a sheet of rough sketches covering every shot. Any plan change needs a new approval, and a new sketch unless you keep the approved one. Each approved panel then guides the scale, light and energy of its clean frame without being copied. Each new image is shown beside the reference.
 
 With the sketch the agent shows what each shot depicts, its angle, where moving items end, anything that was simplified and why, who makes it, and total shots and screen seconds per tool. With zero Flow clips, the warning comes first.
 
@@ -85,4 +85,4 @@ flowchart TD
 
 Use local file access, Python and Node.js with the [project dependencies](docs/technical.md). Fact checks require search. Generated stills require an available image tool. For external clips the agent prepares a ZIP of approved frames and English prompts. Return the results from Flow or another generator to the local episode. There is no automatic clip ordering.
 
-The agent reports measured usage after each generation and discloses missing readings. Account-wide changes can include other work. Keep local backups. Versioned exports live in `episodes/ID/exports/`. Earlier episode schemas remain untouched.
+The agent reports measured usage after each generation and discloses missing readings. Account-wide changes can include other work. At 20% left of the daily or 5-hour limit the chat saves its work and stops until the reset. Keep local backups. Versioned exports live in `episodes/ID/exports/`. Earlier episode schemas remain untouched.

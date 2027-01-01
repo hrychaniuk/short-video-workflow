@@ -4,6 +4,7 @@ import re
 
 from PIL import ImageFont
 
+import captions
 import quality as qa
 from quality import require
 import settings
@@ -129,6 +130,14 @@ def caption_lines(text, font, preset):
     return lines
 
 
+def set_caption(caption, folder, config, face, busy=()):
+    """Use the theme's looks. Older episodes keep the single caption panel."""
+    font, preset = face
+    if preset.get("looks") or any(key in caption for key in ("look", "place", "accent")):
+        return captions.compose(caption, folder, preset, config["safe_area"], busy)
+    return dict(lines=caption_lines(caption["text"], font, preset))
+
+
 def caption_font(folder, config):
     preset = qa.read_json(folder, "style.json")["typography"]
     settings.check_canvas(config, preset)
@@ -136,7 +145,7 @@ def caption_font(folder, config):
     return ImageFont.truetype(files[0][0], preset["size_px"]), preset
 
 
-def check_shot(shot, state, previous, originals, face):
+def check_shot(shot, state, previous, originals, face, folder=None):
     config = state["config"]
     name = shot["id"]
     require(re.fullmatch(r"s[0-9]{2,}", name) and name not in originals, "Duplicate or invalid shot ID")
@@ -160,7 +169,9 @@ def check_shot(shot, state, previous, originals, face):
         require(isinstance(text, str) and re.search(r"[А-Яа-яІіЇїЄєҐґ]", text)
                 and len(text.split()) <= config["captions"]["max_words"], "Invalid Ukrainian caption or word count")
         if face:
-            caption_lines(text, *face)
+            placed = set_caption(caption, folder, config, face).get("look")
+            require(shot["kind"] != "graphic" or not placed or placed["box"][1] >= face[1]["box_px"][1],
+                    "A graphic reserves the lower caption area. Use a bottom place and a shorter caption")
     topics.validate(shot, state)
     kind = shot["kind"]
     shows = shot["shows"]
@@ -236,7 +247,7 @@ def validate(shots, state, folder=None):
     for index, shot in enumerate(shots):
         name = shot.get("id", index + 1) if isinstance(shot, dict) else index + 1
         try:
-            count = check_shot(shot, state, previous, originals, face)
+            count = check_shot(shot, state, previous, originals, face, folder)
             if strict:
                 check_direction(shot, originals, state)
             block = shot["block"]

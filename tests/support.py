@@ -2,9 +2,10 @@
 import json
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 import board
+import measure
 import pipeline
 import quality as qa
 import settings
@@ -25,13 +26,18 @@ def write_creative(folder, shots, **answers):
 
 
 def draw_sketch(folder, shots):
-    """Draw a distinct stand-in sheet for every group of shots."""
+    """Draw a distinct stand-in sheet with one marked panel per shot."""
     plan = pipeline.plan_digest(shots)
-    paths = []
+    paths, boxes = [], {}
     for index, sheet in enumerate(pipeline.sketch_sheets(folder, shots)):
         color = tuple(bytes.fromhex(plan[index*6:index*6+6]))
-        Image.new("RGB", (90, 160), color).save(folder / sheet["path"])
+        picture = Image.new("RGB", (40 * len(sheet["shots"]), 70), color)
+        for i, name in enumerate(sheet["shots"]):
+            boxes[name] = [40*i, 0, 40, 70]
+            ImageDraw.Draw(picture).rectangle([40*i + 5, 5, 40*i + 10 + 3*i, 20], fill="white")
+        picture.save(folder / sheet["path"])
         paths.append(sheet["path"])
+    pipeline.save(folder / "sketches/panels.json", boxes)
     return paths
 
 
@@ -49,8 +55,12 @@ def save_request(folder, shot, key, state, cards, path, extra=()):
     files = pipeline.sources(shot, cards, key)
     if key.endswith("-end"):
         files.insert(0, state["approved"][shot["id"] + "-start"])
-    pipeline.save(folder / "prompts" / (Path(path).stem + ".json"),
-                  dict(prompt="Synthetic fixture", attach=[*files, *extra]))
+    own = pipeline.panel(folder, shot, state)
+    prompt = "Synthetic fixture"
+    if own:
+        files.append(own)
+        prompt += " " + pipeline.guide(own)
+    pipeline.save(folder / "prompts" / (Path(path).stem + ".json"), dict(prompt=prompt, attach=[*files, *extra]))
 
 
 def mark(folder, shot, key, state, note):
@@ -60,6 +70,10 @@ def mark(folder, shot, key, state, note):
         note["space"] = dict(items={p["item"]: dict(box=[40, 40, 100, 100], free=area)
                                     for p, area in zip(shot["places"], free)},
                              keep={name: [300, 300, 200, 200] for name in shot.get("views", {})})
+    own = pipeline.panel(folder, shot, state)
+    if own:
+        note["sketch"] = dict(panel=pipeline.file_hash(folder, own), **{
+            name: dict(answer="yes", seen="Unit fixture") for name in measure.SKETCH_QUESTIONS})
     first = pipeline.standard(folder, state, shot)
     if first:
         note.update(standard=first["sha256"], materials={

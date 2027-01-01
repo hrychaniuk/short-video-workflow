@@ -26,6 +26,87 @@
     ],
     "file": "FiraSans-Medium.ttf",
     "source": "https://github.com/google/fonts/tree/main/ofl/firasans",
-    "sha256": "cbc1842cbed8c1d1146ba7c9db97d8f28c9bedfd25f41c5b0e1259ca48622328"
+    "sha256": "cbc1842cbed8c1d1146ba7c9db97d8f28c9bedfd25f41c5b0e1259ca48622328",
+    "fonts": {
+      "IBMPlexMono-Medium.ttf": {
+        "family": "IBM Plex Mono",
+        "face": "Medium",
+        "weight": 500,
+        "source": "https://github.com/google/fonts/tree/main/ofl/ibmplexmono",
+        "sha256": "a9b4c49bb299e05b5f6c481e7fb5e78943d2793249a0c8874ab574a2d1ea6755",
+        "from": "contour-ink"
+      }
+    },
+    "looks": {
+      "title": {
+        "font": "FiraSans-Medium.ttf",
+        "size_px": 56,
+        "accent_font": "FiraSans-Medium.ttf",
+        "accent_px": 112,
+        "color": "#23252A",
+        "accent": "#1F5FD0",
+        "place": "bottom-center",
+        "align": "center",
+        "frame": {
+          "fill": "#FFFFFF",
+          "radius_px": 56,
+          "pad_px": [
+            54,
+            38
+          ],
+          "border": "#23252A",
+          "border_px": 4
+        }
+      },
+      "line": {
+        "font": "FiraSans-Medium.ttf",
+        "size_px": 50,
+        "accent_font": "FiraSans-Medium.ttf",
+        "accent_px": 96,
+        "color": "#23252A",
+        "accent": "#1F5FD0",
+        "place": "bottom-center",
+        "align": "center",
+        "frame": {
+          "fill": "#FFFFFF",
+          "radius_px": 44,
+          "pad_px": [
+            42,
+            26
+          ],
+          "border": "#23252A",
+          "border_px": 3
+        }
+      },
+      "label": {
+        "font": "IBMPlexMono-Medium.ttf",
+        "size_px": 40,
+        "accent_font": "FiraSans-Medium.ttf",
+        "accent_px": 104,
+        "color": "#FFFFFF",
+        "accent": "#9CC2FF",
+        "place": "bottom-left",
+        "align": "left",
+        "frame": {
+          "fill": "#23252A",
+          "radius_px": 36,
+          "pad_px": [
+            40,
+            26
+          ]
+        }
+      },
+      "quiet": {
+        "font": "FiraSans-Medium.ttf",
+        "size_px": 60,
+        "accent_font": "FiraSans-Medium.ttf",
+        "accent_px": 100,
+        "color": "#23252A",
+        "accent": "#1F5FD0",
+        "place": "bottom-center",
+        "align": "center",
+        "outline": "#FFFFFF"
+      }
+    }
   }
 }

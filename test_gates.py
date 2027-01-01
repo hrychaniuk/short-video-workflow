@@ -10,11 +10,13 @@ from unittest.mock import patch
 from PIL import Image
 
 import board
+import captions
 import measure
 import pipeline as flow
 import quality as qa
 import settings
 import short
+import usage
 from tests import support
 
 
@@ -174,10 +176,101 @@ class Gates(unittest.TestCase):
         sheets = list(flow.sketch_sheets(self.folder, shots))
         self.assertEqual([len(s["shots"]) for s in sheets], [6, 2])
 
-    def test_sketch_never_enters_a_clean_frame(self):
+    def own(self, index=0):
+        return flow.panel(self.folder, self.shots[index], self.state)
+
+    def test_approved_panel_guides_its_own_frame(self):
+        self.plan()
+        packet = flow.prepare(short.ROOT, self.folder, self.shots, self.state, "s01-start")
+        self.assertEqual(packet["attach"][-1], self.own())
+        self.assertIn("only as a guide", packet["guide"]["say"])
+        task = self.draw("s01-start")
+        self.assertEqual(task["action"], "accept_image")
+        self.assertEqual(task["show"], [self.own(), "media/s01-start-v01.png"])
+        request = qa.read_json(self.folder, "prompts/s01-start-v01.json")
+        for change, message in ((dict(attach=[]), "drawn without " + self.own()),
+                                (dict(prompt="Copy this panel exactly."), "only a guide")):
+            flow.save(self.folder / "prompts/s01-start-v01.json", dict(request, **change))
+            task = self.task()
+            self.assertEqual(task["action"], "reject_image")
+            self.assertIn(message, task["why"])
+
+    def test_frame_that_loses_or_traces_the_sketch_stops(self):
+        self.plan()
+        self.draw("s01-start")
+        good = qa.read_json(self.folder, "review.json")["frames"]["s01-start"]["sketch"]
+        for name in measure.SKETCH_QUESTIONS:
+            bad = dict(good, **{name: dict(answer="no", seen="The glow is gone")})
+            task = self.change("s01-start", sketch=bad)
+            self.assertEqual(task["action"], "reject_image")
+            self.assertIn("OFF_SKETCH " + name, task["why"])
+        for bad in (None, dict(good, panel="old"), dict(good, follows=dict(answer="unsure", seen="Too dark"))):
+            task = self.change("s01-start", sketch=bad)
+            self.assertEqual(task["action"], "inspect_image")
+            self.assertEqual(task["sketch"]["path"], self.own())
+
+    def test_every_panel_is_marked_once(self):
+        self.plan()
+        path = self.folder / "sketches/panels.json"
+        boxes = qa.read_json(self.folder, "sketches/panels.json")
+        for change, message in ((dict(boxes, s02=boxes["s01"]), "overlaps s01"), (dict(s01=boxes["s01"]), "every shot. No panel for s02"),
+                                (dict(boxes, s02=[70, 30, 10, 30]), "s02 is empty"),
+                                (dict(boxes, s02=[40, 0, 400, 70]), "must lie inside")):
+            flow.save(path, change)
+            with self.assertRaisesRegex(ValueError, message):
+                flow.record_sketch(short.ROOT, self.folder, self.shots, self.state)
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "Mark every panel"):
+            flow.record_sketch(short.ROOT, self.folder, self.shots, self.state)
+
+    def test_changed_panel_stops(self):
+        self.plan()
+        Image.new("RGB", (40, 70), "red").save(self.folder / self.own())
+        with self.assertRaisesRegex(ValueError, "changed"):
+            flow.prepare(short.ROOT, self.folder, self.shots, self.state, "s01-start")
+
+    def test_author_can_keep_an_approved_sketch(self):
+        self.plan()
+        self.shots[1]["end"] = "The cup stops at the edge."
+        support.write_creative(self.folder, self.shots)
+        keep = lambda words: flow.record_sketch(short.ROOT, self.folder, self.shots, self.state, words)
+        with self.assertRaisesRegex(ValueError, "author's words"):
+            keep(" ")
+        keep("This sketch is perfect")
+        self.assertEqual(self.state["sketch"]["kept"], "This sketch is perfect")
+        self.assertEqual(self.task()["action"], "accept_board")
+        self.decide("board")
+        self.assertEqual(self.task()["action"], "generate_image")
+        support.draw_sketch(self.folder, self.shots)
+        with self.assertRaisesRegex(ValueError, "only an approved sheet"):
+            keep("This sketch is perfect")
+
+    def test_new_sketch_keeps_an_accepted_unchanged_scene(self):
+        self.approve_first()
+        first, second = self.own(), self.own(1)
+        self.shots[1]["frame"] = "A red cup on a dark table."
+        support.review_plan(short.ROOT, self.folder, self.shots, self.state)
+        self.decide("board")
+        self.assertEqual(self.own(), first)
+        self.assertNotEqual(self.own(1), second)
+        self.assertEqual(self.task()["slot"], "s02-start")
+        self.shots[0]["frame"] = "A red cup on a dark table."
+        support.review_plan(short.ROOT, self.folder, self.shots, self.state)
+        self.decide("board")
+        self.assertNotEqual(self.own(), first)
+        self.assertEqual(self.task()["slot"], "s01-start")
+
+    def test_episode_approved_before_panels_continues(self):
+        self.plan()
+        del self.state["panels"], self.state["sketch"]["panels"]
+        self.state["board_sketch"]["sketch"] = dict(self.state["sketch"])
+        self.assertEqual(self.draw("s01-start")["action"], "accept_image")
+        self.assertIsNone(self.own())
+
+    def test_other_sketches_never_enter_a_clean_frame(self):
         self.plan()
         shutil.copy(self.folder / "sketches/sheet-01-v01.png", self.folder / "media/layout.png")
-        for name in ("sketches/sheet-01-v01.png", "media/layout.png"):
+        for name in ("sketches/sheet-01-v01.png", "media/layout.png", self.own(1)):
             task = self.draw("s01-start", extra=[name])
             self.assertEqual(task["action"], "reject_image")
             self.assertIn("SKETCH_INPUT", task["why"])
@@ -230,13 +323,99 @@ class Gates(unittest.TestCase):
         self.approve_first()
         task = self.draw("s02-start")
         self.assertEqual((task["action"], task["who"]), ("accept_image", "user"))
-        self.assertEqual(task["show"], ["media/s01-start-v01.png", "media/s02-start-v01.png"])
+        self.assertEqual(task["show"], ["media/s01-start-v01.png", self.own(1), "media/s02-start-v01.png"])
         self.assertIn("Показати поруч", flow.status(task))
         with self.assertRaisesRegex(ValueError, "user approval required"):
             self.approve("s02-start", actor="agent")
         sheet = flow.compare(short.ROOT, self.folder, self.shots, self.state, "s02-start")
         with Image.open(sheet) as image:
-            self.assertEqual(image.size, (720*2 + 16, 1280))
+            self.assertEqual(image.size, (720*2 + round(40*1280/70) + 32, 1280))
+
+    # Captions
+
+    def setting(self, text, busy=(), **cue):
+        preset = qa.read_json(self.folder, "style.json")["typography"]
+        return captions.compose(dict(cue, text=text), self.folder, preset, self.state["config"]["safe_area"], busy)
+
+    def test_theme_sets_font_and_frame(self):
+        line = self.setting("Вал крутить магніт — народжується струм", accent="струм")
+        self.assertEqual(line["lines"], ["Вал крутить магніт —", "народжується", "СТРУМ"])
+        small, strong = line["look"]["rows"][0], line["look"]["rows"][-1]
+        self.assertEqual((small["family"], strong["family"]), ("PT Serif", "PT Sans Narrow"))
+        self.assertTrue(strong["strong"] and strong["size"] > 1.5 * small["size"])
+        self.assertEqual(line["look"]["frame"]["fill"], "#EBDDBB")
+        self.assertEqual(self.setting("Вал крутить магніт — народжується струм")["lines"],
+                         ["Вал крутить магніт —", "народжується струм"])
+        self.assertEqual(self.setting("Перший\nдругий рядок")["lines"], ["Перший", "другий рядок"])
+        self.assertNotIn("frame", self.setting("Я там жив", look="quiet")["look"])
+        for cue, message in ((dict(look="neon"), "Unknown caption look"), (dict(place="left"), "place is one of"),
+                             (dict(accent="стру"), "whole words")):
+            with self.assertRaisesRegex(ValueError, message):
+                self.setting("Тут є струм", **cue)
+        with self.assertRaisesRegex(ValueError, "does not fit"):
+            self.setting("Електроенергетичний реактор розщеплюватиметься надзвичайно швидко щосекунди", look="title")
+
+    def test_limit_reserve_stops_the_chat(self):
+        def reading(used, mins=300, reset=4000000000):
+            return dict(rateLimits=dict(primary=dict(usedPercent=used, windowDurationMins=mins, resetsAt=reset)))
+        def check(raw):
+            return usage.track(self.folder, "check", None, raw)
+        agent = dict(episode="x", action="generate_image", who="agent", slot=None, progress=dict(ready=0, total=1))
+        self.assertEqual(check({}), "Limits unavailable")
+        self.assertEqual(check(reading(79)), "OK")
+        self.assertIs(flow.pause(agent, usage.exhausted(self.folder)), agent)
+        self.assertIn("20%", check(reading(80)))
+        low = usage.exhausted(self.folder)
+        paused = flow.pause(agent, low)
+        self.assertEqual((paused["action"], paused["who"], paused["resume"]), ("limit_reached", "user", "generate_image"))
+        self.assertIn("Чекати оновлення ліміту", flow.status(paused))
+        self.assertEqual(flow.pause(dict(agent, action="done"), low)["action"], "done")
+        # Missing telemetry neither clears the stop nor lets a generation through.
+        check({})
+        with self.assertRaisesRegex(ValueError, "Generation stopped"):
+            usage.track(self.folder, "before", "s01-start-v01", {})
+        self.assertFalse((self.folder / "usage.json").exists())
+        self.assertIsNone(usage.exhausted(self.folder, now=4000000001))
+        self.assertEqual(check(reading(95, mins=10080)), "OK")
+
+    def test_hinted_place_stays_safe_and_clear(self):
+        preset = qa.read_json(self.folder, "style.json")["typography"]
+        x, y, w, h = captions.zone(preset, self.state["config"]["safe_area"])
+        for place in captions.PLACES:
+            box = self.setting("Пара розкручує турбіну", place=place)["look"]["box"]
+            self.assertTrue(x <= box[0] and y <= box[1] and box[0]+box[2] <= x+w and box[1]+box[3] <= y+h, place)
+        hinted = self.setting("Пара", place="bottom-left")["look"]["box"]
+        self.assertEqual(self.setting("Пара", place="bottom-left", busy=[[900, 300, 50, 50]])["look"]["box"], hinted)
+        moved = self.setting("Пара", place="bottom-left", busy=[hinted])["look"]["box"]
+        self.assertEqual(captions.shared(moved, hinted), 0)
+
+    def test_reviewed_subjects_push_the_caption_away(self):
+        self.approve_first()
+        preset = qa.read_json(self.folder, "style.json")["typography"]
+        boxes = captions.busy_boxes(self.folder, "s01-start", preset)
+        self.assertIn([60, 60, 150, 150], boxes)
+        self.assertEqual(captions.busy_boxes(self.folder, "s02-start", preset), [])
+
+    def test_unreadable_or_incomplete_looks_stop(self):
+        preset = qa.read_json(self.folder, "style.json")["typography"]
+        line = preset["looks"]["line"]
+        for change, message in ((dict(color="#EEE6D0"), "contrast"), (dict(font="Other.ttf"), "add its font"),
+                                (dict(size_px=20), "at least 40"), (dict(place="up"), "place is one of")):
+            with self.assertRaisesRegex(ValueError, message):
+                captions.check_looks(dict(preset, looks=dict(line=dict(line, **change))))
+        with self.assertRaisesRegex(ValueError, "default look"):
+            captions.check_looks(dict(preset, looks=dict(title=line)))
+
+    def test_old_episode_keeps_the_single_panel(self):
+        style = qa.read_json(self.folder, "style.json")
+        del style["typography"]["looks"], style["typography"]["fonts"]
+        flow.save(self.folder / "style.json", style)
+        flow.save(self.folder / "typography/preset.json", style["typography"])
+        config = self.state["config"]
+        face = board.caption_font(self.folder, config)
+        self.assertEqual(board.set_caption(dict(text="Титр"), self.folder, config, face), dict(lines=["Титр"]))
+        with self.assertRaisesRegex(ValueError, "needs looks"):
+            board.set_caption(dict(text="Титр", look="title"), self.folder, config, face)
 
     # Look
 
@@ -268,7 +447,7 @@ class Gates(unittest.TestCase):
         self.describe(anchor="media/anchor.png")
         self.plan()
         packet = flow.prepare(short.ROOT, self.folder, self.shots, self.state, "s01-start")
-        self.assertEqual(packet["attach"], ["media/anchor.png"])
+        self.assertEqual(packet["attach"], ["media/anchor.png", self.own()])
         self.assertEqual(packet["request"], "prompts/s01-start-v01.json")
         self.draw("s01-start")
         flow.save(self.folder / packet["request"], dict(prompt="No anchor", attach=[]))

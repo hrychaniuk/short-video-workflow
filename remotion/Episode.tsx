@@ -10,11 +10,13 @@ type Scenes = Record<string,React.ComponentType<SceneProps>>;
 function Font({timeline}:{timeline:Timeline}) {
   const {delayRender,continueRender,cancelRender} = useDelayRender();
   const [handle] = useState(()=>delayRender('Load episode font'));
-  const t = timeline.style.typography;
+  const {typography,fonts} = timeline.style;
   useEffect(()=>{
-    const face = new FontFace(t.family,'url('+staticFile(t.file)+')',{weight:String(t.weight)});
-    face.load().then(font=>{document.fonts.add(font);continueRender(handle)}).catch(cancelRender);
-  },[t,handle,cancelRender,continueRender]);
+    Promise.all([typography,...fonts].map(t=>
+      new FontFace(t.family,'url('+staticFile(t.file)+')',{weight:String(t.weight)}).load()
+        .then(font=>{document.fonts.add(font)})))
+      .then(()=>continueRender(handle)).catch(cancelRender);
+  },[typography,fonts,handle,cancelRender,continueRender]);
   return null;
 }
 
@@ -56,7 +58,7 @@ function Segment({timeline,shot,scenes}:SegmentProps){
       <Graphic {...shared} scene={o.scene} props={o.props} frames={o.frames}/>
     </Sequence>)}
     {shot.captions.map(c=><Sequence key={c.start} from={c.start} durationInFrames={c.frames}>
-      <Caption lines={c.lines} timeline={timeline}/>
+      <Caption cue={c} timeline={timeline} opening={shot.start+c.start===0}/>
     </Sequence>)}
   </AbsoluteFill>;
 }

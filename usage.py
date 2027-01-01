@@ -4,6 +4,10 @@ import json
 import re
 import settings
 
+# The author's reserve. Work stops when a window of a day or shorter has this much or less left.
+RESERVE = 20
+DAY = 1440
+
 
 def windows(raw):
     buckets = raw.get("rateLimitsByLimitId") or {}
@@ -20,6 +24,36 @@ def windows(raw):
             continue
         result[str(mins)] = {"used": used, "reset": reset if type(reset) is int and reset > 0 else None}
     return result
+
+
+def exhausted(folder, now=None):
+    """Explain why work must stop, from the last reading alone. A passed reset clears it."""
+    path = folder / "limit.json"
+    if not path.is_file():
+        return None
+    now = now or datetime.now(timezone.utc).timestamp()
+    for mins, row in json.loads(path.read_text(encoding="utf8")).items():
+        left = 100 - row["used"]
+        if int(mins) <= DAY and left <= RESERVE and (row["reset"] is None or row["reset"] > now):
+            when = (datetime.fromtimestamp(row["reset"]).astimezone().strftime("%H:%M %d.%m")
+                    if row["reset"] else "невідомо")
+            return f"Лишилося {left:g}% ліміту на {int(mins)/60:g} год. Поріг {RESERVE}%. Оновлення: {when}"
+    return None
+
+
+def remember(folder, raw):
+    """Keep only percentages and reset times. An empty reading never clears a stop."""
+    found = windows(raw)
+    if found:
+        write(folder / "limit.json", found)
+
+
+def write(path, data):
+    tmp = path.with_suffix(".tmp")
+    if path.is_symlink() or tmp.is_symlink():
+        raise ValueError("Expected a local usage file")
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf8")
+    tmp.replace(path)
 
 
 def report(record):
@@ -57,6 +91,9 @@ def track(folder, phase, key, raw, tokens=None, outcome="ok", repair_of=None):
         else:
             summary += ", tokens unavailable"
         return "\n".join([summary, *(report(e) for e in done)])
+    if phase == "check":
+        remember(folder, raw)
+        return exhausted(folder) or ("OK" if windows(raw) else "Limits unavailable")
     if not key or not re.fullmatch(r"[a-z0-9_-]{1,80}", key):
         raise ValueError("Supply a unique attempt ID")
     if tokens is not None and (type(tokens) is not int or tokens < 0 or phase != "after"):
@@ -65,6 +102,10 @@ def track(folder, phase, key, raw, tokens=None, outcome="ok", repair_of=None):
     if phase == "before":
         if key in events:
             raise ValueError("Attempt already recorded. Give each retry a new ID.")
+        remember(folder, raw)
+        low = exhausted(folder)
+        if low:
+            raise ValueError("Generation stopped. " + low)
         events[key] = dict(id=key, started=now, before=windows(raw))
         message = "Baseline stored"
         if repair_of is not None:
@@ -82,12 +123,9 @@ def track(folder, phase, key, raw, tokens=None, outcome="ok", repair_of=None):
             message = f"Correction {len(repairs) + 1}/{limit} for {repair_of}"
     elif phase == "after" and key in events and "after" not in events[key]:
         events[key].update(finished=now, after=windows(raw), tokens=tokens, outcome=outcome)
+        remember(folder, raw)
         message = report(events[key])
     else:
         raise ValueError("No pending attempt for this ID")
-    tmp = path.with_suffix(".tmp")
-    if tmp.is_symlink():
-        raise ValueError("Expected local temporary file")
-    tmp.write_text(json.dumps(events, indent=2) + "\n", encoding="utf8")
-    tmp.replace(path)
+    write(path, events)
     return message

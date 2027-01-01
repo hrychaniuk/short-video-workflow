@@ -26,6 +26,103 @@
     ],
     "file": "PT_Serif-Web-Bold.ttf",
     "source": "https://github.com/google/fonts/tree/main/ofl/ptserif",
-    "sha256": "038ba7336bd7ea14f12ad155bed51a4345cac5153275d521dec3ba04021c526e"
+    "sha256": "038ba7336bd7ea14f12ad155bed51a4345cac5153275d521dec3ba04021c526e",
+    "fonts": {
+      "PT_Sans-Narrow-Web-Bold.ttf": {
+        "family": "PT Sans Narrow",
+        "face": "Bold",
+        "weight": 700,
+        "source": "https://github.com/google/fonts/tree/main/ofl/ptsansnarrow",
+        "sha256": "e69d83bcf5bd647892b4e2b22f5098dabd55c989413513197722fc156fb9f00e",
+        "from": "ukraine-96"
+      }
+    },
+    "looks": {
+      "title": {
+        "font": "PT_Serif-Web-Bold.ttf",
+        "size_px": 64,
+        "accent_font": "PT_Sans-Narrow-Web-Bold.ttf",
+        "accent_px": 128,
+        "color": "#241F1B",
+        "accent": "#A32B16",
+        "place": "top-right",
+        "align": "left",
+        "accent_caps": true,
+        "frame": {
+          "fill": "#EBDDBB",
+          "radius_px": 30,
+          "pad_px": [
+            46,
+            34
+          ],
+          "border": "#241F1B",
+          "border_px": 5,
+          "inset_px": 13,
+          "shadow": "#A32B16",
+          "shadow_px": 14,
+          "rough_px": 4,
+          "grain": 0.5
+        }
+      },
+      "line": {
+        "font": "PT_Serif-Web-Bold.ttf",
+        "size_px": 54,
+        "accent_font": "PT_Sans-Narrow-Web-Bold.ttf",
+        "accent_px": 116,
+        "color": "#241F1B",
+        "accent": "#A32B16",
+        "place": "bottom-left",
+        "align": "left",
+        "accent_caps": true,
+        "tilt": -1.2,
+        "frame": {
+          "fill": "#EBDDBB",
+          "radius_px": 16,
+          "pad_px": [
+            32,
+            20
+          ],
+          "shadow": "#17120E",
+          "shadow_px": 10,
+          "rough_px": 5,
+          "grain": 0.5
+        }
+      },
+      "label": {
+        "font": "PT_Serif-Web-Bold.ttf",
+        "size_px": 54,
+        "accent_font": "PT_Sans-Narrow-Web-Bold.ttf",
+        "accent_px": 128,
+        "color": "#F6E9CB",
+        "accent": "#FFD27F",
+        "place": "bottom-left",
+        "align": "left",
+        "accent_caps": true,
+        "tilt": 1.2,
+        "frame": {
+          "fill": "#8F2A17",
+          "radius_px": 4,
+          "pad_px": [
+            32,
+            18
+          ],
+          "shadow": "#17120E",
+          "shadow_px": 10,
+          "rough_px": 6,
+          "grain": 0.4
+        }
+      },
+      "quiet": {
+        "font": "PT_Serif-Web-Bold.ttf",
+        "size_px": 66,
+        "accent_font": "PT_Serif-Web-Bold.ttf",
+        "accent_px": 104,
+        "color": "#F6E9CB",
+        "accent": "#FFB067",
+        "place": "bottom-left",
+        "align": "left",
+        "outline": "#14110E"
+      }
+    }
   }
 }

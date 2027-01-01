@@ -305,11 +305,13 @@ def main():
             p.add_argument("path")
         if cmd == "reject":
             p.add_argument("--reason", required=True)
+        if cmd == "sketch":
+            p.add_argument("--keep", metavar="WORDS", help="Author's words for reusing an approved sheet")
         if cmd in ("accept", "approve"):
             p.add_argument("--by", choices=["agent", "user"], required=True)
             p.add_argument("--words", required=True)
         if cmd == "usage":
-            p.add_argument("phase", nargs="?", choices=["before", "after", "summary"], default="summary")
+            p.add_argument("phase", nargs="?", choices=["before", "after", "check", "summary"], default="summary")
             p.add_argument("attempt", nargs="?")
             p.add_argument("--tokens", type=int)
             p.add_argument("--repair-of", metavar="BASE")
@@ -344,7 +346,7 @@ def main():
             raise
         shots = []
     if args.command in ("next", "status"):
-        task = pipeline.next_action(ROOT, folder, state, shots)
+        task = pipeline.pause(pipeline.next_action(ROOT, folder, state, shots), usage.exhausted(folder))
         if args.command == "status":
             print(pipeline.status(task))
         else:
@@ -360,7 +362,7 @@ def main():
         pipeline.review_slot(ROOT, folder, shots, state, args.slot, args.path, reason=args.reason)
         return
     if args.command == "sketch":
-        print(*pipeline.record_sketch(ROOT, folder, shots, state), sep="\n")
+        print(*pipeline.record_sketch(ROOT, folder, shots, state, args.keep), sep="\n")
         return
     if args.command == "compare":
         print(pipeline.compare(ROOT, folder, shots, state, args.slot))

@@ -6,6 +6,7 @@ import shutil
 
 from PIL import ImageFont
 
+import captions
 from quality import digest, local, require
 
 # Ukrainian alphabet plus typographic apostrophe, quotation marks and em dash.
@@ -24,11 +25,11 @@ def check_safe_area(preset, area):
             "Caption box_px must fit inside safe_area")
 
 
-def check(base, settings):
-    name = settings["file"]
+def check_face(base, name, settings, license_name="OFL.txt"):
+    """Verify one redistributable font with its license."""
     require(Path(name).name == name and name.lower().endswith(".ttf"), "Expected a TTF filename")
     file = local(base, name)
-    license_file = local(base, "OFL.txt")
+    license_file = local(base, license_name)
     require("SIL OPEN FONT LICENSE" in license_file.read_text(encoding="utf-8-sig").upper(),
             "Missing OFL notice")
     require(digest(file.read_bytes()) == settings["sha256"], "Caption font changed")
@@ -37,16 +38,30 @@ def check(base, settings):
     missing = bytes(font.getmask(chr(0x378)))
     require(all(bytes(font.getmask(c)) != missing for c in ALPHABET + ALPHABET.lower() + "’«»—"),
             "Incomplete Ukrainian glyph coverage")
+    return file, license_file
+
+
+def check(base, settings, frozen=False):
+    """Return every font and license of the theme as (file, name inside the episode)."""
+    files = [(path, path.name) for path in check_face(base, settings["file"], settings)]
     require(all(re.fullmatch("#[A-Fa-f0-9]{6}", settings[c]) for c in ("foreground", "background")),
             "Invalid caption palette")
-    return file, license_file
+    for name, face in settings.get("fonts", {}).items():
+        source = face["from"]
+        require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", source) and name != settings["file"], "Invalid theme font")
+        license_name = f"OFL-{source}.txt"
+        found = (check_face(base, name, face, license_name) if frozen
+                 else check_face(base.parent / source, name, face))
+        files += zip(found, (name, license_name))
+    captions.check_looks(settings)
+    return list(dict((name, (path, name)) for path, name in files).values())
 
 
 def freeze(folder, settings, assets):
     target = folder / "typography"
     target.mkdir()
-    for file in assets:
-        shutil.copyfile(file, target / file.name)
+    for file, name in assets:
+        shutil.copyfile(file, target / name)
     (target / "preset.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf8")
 
 
@@ -55,7 +70,7 @@ def handoff(folder, settings):
     require(not target.is_symlink(), "Expected a local typography folder")
     preset = local(target, "preset.json")
     require(json.loads(preset.read_text(encoding="utf8")) == settings, "Caption preset changed")
-    files = [*check(target, settings), preset]
+    files = [*(path for path, _ in check(target, settings, frozen=True)), preset]
     hint = (f"Use typography/{settings['file']} for captions in the editor. "
             f"{settings['family']} {settings['face']}, {settings['size_px']} px at 1080 x 1920. "
             f"Text {settings['foreground']} on {settings['background']}. "

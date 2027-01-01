@@ -9,3 +9,9 @@ The host agent handles sampling and the chat message. The local script only reco
 4. At handoff use `python3 short.py usage ID` to summarize attempts, measured-token coverage and the latest balance. Never sum account percentages. Keep usage.json private and out of the ZIP.
 
 For automatic corrections add `--repair-of BASE` to the before command, where BASE is the original attempt ID for this item. Use the same BASE across corrections and resumed sessions. A completed, explicit new edit requested by the creator can serve as a fresh base. For imported work use a stable asset-version ID. A rejected draft is never a passing approval. A repair-limit refusal stops the generator call, even when telemetry is unavailable.
+
+## Stop at the reserve
+
+Stop the chat when 20% or less is left in any window of a day or shorter, such as the 5-hour window. Weekly windows are reported but never stop the work. Once after each reply take one reading and pass it to `python3 short.py usage ID check`. Skip this when a generation in the same reply already recorded its after reading. Nothing else polls the limit. On a host that lists percentUsed and resetsAt instead, pass the same numbers with windowDurationMins 300 for the 5-hour window and resetsAt in epoch seconds.
+
+A low reading refuses the next generation and next returns limit_reached. Finish saving the current result, say in Ukrainian what is left and when it resets, and end the turn. Never spend paid credits to get past the reserve. When no reading is available say so once and continue. Never invent a reading.

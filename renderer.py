@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 import board
+import captions
 import pipeline as flow
 import quality as qa
 from quality import require
@@ -141,8 +142,9 @@ def timeline(root, folder, shots, state, cards, target, publish):
     style = qa.read_json(folder, "style.json")
     preset = style["typography"]
     files, _ = typography.handoff(folder, preset)
-    preset["file"] = publish(files[0][0])
-    theme = dict(typography=preset)
+    faces = [dict(family=face["family"], weight=face["weight"], file=publish(qa.local(folder, "typography/" + name)))
+             for name, face in preset.get("fonts", {}).items()]
+    theme = dict(typography=dict(preset, file=publish(files[0][0])), fonts=faces)
     if style.get("texture"):
         theme["texture"] = publish(qa.local(folder, style["texture"]))
     face = board.caption_font(folder, config) if any(s["captions"] for s in shots) else None
@@ -153,10 +155,12 @@ def timeline(root, folder, shots, state, cards, target, publish):
         length = board.frames(sh["on_screen"], config)
         blocks.setdefault(block, [cursor, 0])[1] += length
         motion = sh.get("motion", "zoom")
+        busy = (captions.busy_boxes(folder, sh.get("source", name) + "-start", preset)
+                if preset.get("looks") and sh["kind"] != "graphic" else [])
         row = dict(id=name, start=cursor, frames=length, kind=sh["kind"], props=sh.get("props", {}),
                    transition=sh.get("transition","cut"), layers=[], playback=[],
                    motion=motion if isinstance(motion,dict) else {"kind":motion},
-                   captions=[dict(**timed(c,fps,length), lines=board.caption_lines(c["text"],*face))
+                   captions=[dict(**timed(c,fps,length), **board.set_caption(c, folder, config, face, busy))
                              for c in sh["captions"]],
                    overlays=[dict(**timed(o,fps,length), scene=o["scene"], props=o["props"])
                              for o in sh.get("overlays",[])])

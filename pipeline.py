@@ -3,6 +3,9 @@ import json
 import re
 from pathlib import Path
 
+from PIL import Image
+
+import captions
 import continuity
 import measure
 import quality as qa
@@ -64,26 +67,91 @@ def sketch_sheets(folder, shots):
                    shots=[shot["id"] for shot in shots[first:first+SHEET_SHOTS]])
 
 
-def record_sketch(root, folder, shots, state):
-    """Bind freshly drawn sheets to this exact plan."""
+def record_sketch(root, folder, shots, state, keep=None):
+    """Bind sheets to this exact plan. Keep holds the author's words for reusing an approved sheet."""
     require(settings.strict(state), "This episode started before storyboard sketches")
     require(state.get("story", {}).get("sha256") == story_hash(folder), "Accept story first")
     check_look(root, folder, state)
     plan_hashes(folder, shots, state)
     plan = plan_digest(shots)
     used = state.setdefault("sketches_used", {})
+    before = state.get("board_sketch", {}).get("sketch", {}).get("sheets", [])
+    approved = {row["pixels"]: row["shots"] for row in before}
+    require(keep is None or qa.detail(keep), "Record the author's words about keeping the sketch")
     sheets = []
     for sheet in sketch_sheets(folder, shots):
         path = latest(folder, "sketches", sheet["slot"], qa.FORMATS)
         require(path, f"Draw {sheet['path']} with {', '.join(sheet['shots'])}")
         pixels = qa.decode(qa.local(folder, path), frame=False)
-        require(used.get(pixels) in (None, plan), f"{path} was drawn for another plan. Draw a new sketch")
+        if keep is not None:
+            require(approved.get(pixels) == sheet["shots"], f"{path}: keep only an approved sheet with the same shots")
+        else:
+            require(used.get(pixels) in (None, plan), f"{path} was drawn for another plan. Draw a new sketch")
         require(pixels not in {row["pixels"] for row in sheets}, f"{path} repeats another sheet")
         sheets.append(dict(path=path, sha256=file_hash(folder, path), pixels=pixels, shots=sheet["shots"]))
+    panels = cut_panels(folder, shots, sheets)
     used.update({row["pixels"]: plan for row in sheets})
-    state["sketch"] = dict(plan=plan, sheets=sheets)
+    state["sketch"] = dict(plan=plan, sheets=sheets, panels=panels, **({"kept": keep} if keep is not None else {}))
     save(folder / "state.json", state)
     return [row["path"] for row in sheets]
+
+
+def cut_panels(folder, shots, sheets):
+    """Cut out one drawn panel for every shot of the video. Boxes come from sketches/panels.json."""
+    require((folder / "sketches/panels.json").is_file(), "Mark every panel in sketches/panels.json")
+    boxes = read_json(folder, "sketches/panels.json")
+    require(isinstance(boxes, dict), "Invalid sketches/panels.json")
+    missing = [shot["id"] for shot in shots if shot["id"] not in boxes]
+    require(not missing, f"The sketch must show every shot. No panel for {', '.join(missing)}")
+    panels = {}
+    for sheet in sheets:
+        with Image.open(qa.local(folder, sheet["path"])) as source:
+            picture = source.convert("RGB")
+        areas = {}
+        for name in sheet["shots"]:
+            x, y, w, h = area = [round(v) for v in measure.box(boxes.get(name), picture.size, f"Panel {name}")]
+            clash = next((n for n, other in areas.items() if measure.overlap(area, other)), None)
+            require(not clash, f"Panel {name} overlaps {clash}")
+            areas[name] = area
+            part = picture.crop((x, y, x+w, y+h))
+            require(any(low != high for low, high in part.getextrema()), f"Panel {name} is empty. Draw this shot")
+            path = f"sketches/panel-{name}-{qa.digest(part.tobytes() + bytes(str(part.size), 'ascii'))[:12]}.png"
+            require(not (folder / path).is_symlink(), f"Invalid {path}")
+            part.save(folder / path)
+            panels[name] = dict(path=path, sha256=file_hash(folder, path))
+    return panels
+
+
+def panel(folder, shot, state):
+    """This shot's own panel from the approved sketch, or None before panels existed."""
+    row = state.get("panels", {}).get(shot["id"])
+    if not row:
+        return None
+    require(file_hash(folder, row["path"]) == row["sha256"], f"{row['path']} changed. Record the sketch again")
+    return row["path"]
+
+
+LOOK_FIELDS = ("frame", "light", "checks", "views", "uses", "topic", "no_subject", "angle", "framing", "places")
+
+
+def adopt_panels(shots, state):
+    """Use the approved panels. An accepted frame keeps its own while its scene is unchanged."""
+    before = state.get("panels", {})
+    state["panels"] = {}
+    for shot in shots:
+        row = state["sketch"].get("panels", {}).get(shot["id"])
+        if not row:
+            continue
+        look = fingerprint({k: shot.get(k) for k in LOOK_FIELDS})
+        old = before.get(shot["id"])
+        kept = old and old["look"] == look and any(key in state["approved"] for key in slots(shot))
+        state["panels"][shot["id"]] = old if kept else dict(row, look=look)
+
+
+def guide(path):
+    return (f"{path} is a rough storyboard panel. Use it only as a guide for subject scale, crop, light and energy. "
+            "Draw new finished art. Take shapes from the masters and facts from this request. "
+            "Leave out its arrows, numbers and rough strokes.")
 
 
 def sketch_approved(shots, state):
@@ -96,6 +164,8 @@ def verify_sketch(folder, shots, state):
     record = state.get("sketch", {})
     require(record.get("plan") == plan_digest(shots), "STALE_SKETCH: draw the storyboard sheet for the current plan")
     for row in record["sheets"]:
+        require(file_hash(folder, row["path"]) == row["sha256"], f"{row['path']} changed. Record the sketch again")
+    for row in record.get("panels", {}).values():
         require(file_hash(folder, row["path"]) == row["sha256"], f"{row['path']} changed. Record the sketch again")
 
 
@@ -182,8 +252,10 @@ def media_hash(folder, shot, state, cards, key):
     end = None
     if key.endswith("-end"):
         end = [shot["end"], shot["map"], state["approvals"].get(shot["id"]+"-start", {}).get("sha256")]
+    own = panel(folder, shot, state)
     return fingerprint({k: shot.get(k) for k in fields}, view, paths, refs, cards.get("@style"),
-                       style["image"], style[shot["light"]], state["config"]["output"], state["topic"], end)
+                       style["image"], style[shot["light"]], state["config"]["output"], state["topic"], end,
+                       *([file_hash(folder, own)] if own else []))
 
 
 def verify_plan(root, folder, shots, state):
@@ -219,8 +291,8 @@ def same_file(a, b):
     return a.stat().st_size == b.stat().st_size and a.read_bytes() == b.read_bytes()
 
 
-def check_inputs(folder, shot, key, files):
-    """Another shot's frame carries its composition and defects into this one."""
+def check_inputs(folder, shot, key, files, own=None):
+    """Another shot's frame or panel carries its composition and defects into this one."""
     scenes = {}
     for path in (folder / "media").glob("s*"):
         match = re.match(r"(s[0-9]{2,})-(start|end|clip|last)\b", path.stem)
@@ -235,8 +307,10 @@ def check_inputs(folder, shot, key, files):
         if name.startswith("library/"):
             continue
         path = qa.local(folder, name)
+        if own and same_file(path, qa.local(folder, own)):
+            continue
         require(not any(same_file(path, p) for p in sketches),
-                f"{key}: SKETCH_INPUT {name} is a storyboard sketch. Never attach it to a clean frame")
+                f"{key}: SKETCH_INPUT {name} is a storyboard sketch. Only this shot's own approved panel may guide it")
         owners = {owner for p, owner in scenes.items() if same_file(path, p)}
         require(not owners or owners & allowed,
                 f"{key}: FOREIGN_FRAME {name} belongs to {', '.join(sorted(owners))}. Use the anchor and masters")
@@ -256,9 +330,11 @@ def check_request(folder, shot, key, state, cards, version):
     files = request.get("attach")
     measure.needed(qa.detail(request.get("prompt")) and isinstance(files, list)
                    and all(isinstance(f, str) for f in files), f"{name}: record prompt and attach")
-    check_inputs(folder, shot, key, files)
-    missing = [f for f in sources(shot, cards, key) if f not in files]
+    own = panel(folder, shot, state)
+    check_inputs(folder, shot, key, files, own)
+    missing = [f for f in [*sources(shot, cards, key), *([own] if own else [])] if f not in files]
     require(not missing, f"{key}: drawn without {', '.join(missing)}")
+    require(not own or guide(own) in request["prompt"], f"{key}: the request must say the sketch panel is only a guide")
 
 
 def standard(folder, state, shot):
@@ -289,6 +365,9 @@ def set_standard(folder, shots, state, shot, rejected=None):
 
 def check_measures(folder, shot, key, state, cards, version, note):
     check_request(folder, shot, key, state, cards, version)
+    own = panel(folder, shot, state)
+    if own:
+        measure.check_sketch(note, file_hash(folder, own), key)
     image = qa.local(folder, version["path"])
     if key.endswith("-start"):
         measure.check_space(image, shot, note, key)
@@ -316,7 +395,9 @@ def compare(root, folder, shots, state, key):
     build.mkdir(exist_ok=True)
     dest = build / (Path(path).stem + "-compare.png")
     require(not dest.is_symlink(), "Invalid comparison output")
-    measure.beside(qa.local(root if name.startswith("library/") else folder, name), qa.local(folder, path), dest)
+    own = panel(folder, shot, state) if settings.strict(state) else None
+    measure.beside([qa.local(root if name.startswith("library/") else folder, name),
+                    *([qa.local(folder, own)] if own else [])], qa.local(folder, path), dest)
     return dest
 
 
@@ -331,7 +412,11 @@ def prepare(root, folder, shots, state, key):
         packet["attach"].insert(0, state["approved"][start])
     if settings.strict(state):
         packet["attach"] = list(dict.fromkeys([*packet["attach"], *sources(shot, cards, key)]))
-        check_inputs(folder, shot, key, packet["attach"])
+        own = panel(folder, shot, state)
+        if own:
+            packet["attach"].append(own)
+            packet["guide"] = dict(path=own, sha256=file_hash(folder, own), say=guide(own))
+        check_inputs(folder, shot, key, packet["attach"], own)
         packet["request"] = next_path(folder, "media", key, ".json").replace("media/", "prompts/")
     packet["checks"] = {**qa.questions(shot), **packet["checks"]}
     state["prepared"][key] = media_hash(folder, shot, state, cards, key)
@@ -448,6 +533,9 @@ def render_input(root, folder, shots, state, cards, target):
     style = read_json(folder, "style.json")
     if style.get("texture"):
         assets["texture"] = file_hash(folder, style["texture"])
+    preset = style["typography"]
+    if preset.get("looks"):
+        assets["captions"] = [captions.busy_boxes(folder, key, preset) for sh in shots for key in slots(sh)]
     for path in sorted((root / "remotion").rglob("*.ts*")):
         assets[str(path.relative_to(root))] = qa.digest(path.read_bytes())
     return fingerprint(target, state["config"], style, cards, assets,
@@ -525,6 +613,7 @@ def accept(root, folder, shots, state, target, actor, words):
                           else dict(choice, sha256=value, **seen[k]) for k, value in hashes.items()}
         if strict:
             state["board_sketch"] = dict(choice, sketch=state["sketch"])
+            adopt_panels(shots, state)
     else:
         require(target in ("draft", "final"), "Invalid stage")
         cards = verify_plan(root, folder, shots, state)
@@ -557,6 +646,9 @@ def slot_action(folder, sh, key, state, cards):
             shown["standard"] = first
         if key.endswith("-start") and sh.get("places"):
             shown["places"] = sh["places"]
+        own = panel(folder, sh, state)
+        if own:
+            shown["sketch"] = dict(path=own, sha256=file_hash(folder, own), questions=measure.SKETCH_QUESTIONS)
     group = "clips" if clip else "frames"
     report = read_json(folder, "review.json") if (folder / "review.json").exists() else {}
     note = report.get(group, {}).get(key) or {}
@@ -579,7 +671,7 @@ def slot_action(folder, sh, key, state, cards):
     except (ValueError, KeyError) as error:
         if not clip and settings.strict(state):
             reference = reference_image(folder, sh, key, state, cards)
-            version["show"] = [name for name in (reference, path) if name]
+            version["show"] = [name for name in (reference, panel(folder, sh, state), path) if name]
         return "accept_" + kind, str(error), version
     return None
 
@@ -745,6 +837,7 @@ def next_action(root, folder, state, shots):
 
 
 LABELS = {
+    "limit_reached": "Чекати оновлення ліміту",
     "write_story": "Заповнити факти й сюжет", "accept_story": "Погодити сюжет",
     "write_style": "Описати вигляд із референсу", "make_sketch": "Намалювати ескіз розкадровки",
     "ask_reference": "Попросити референс реального об’єкта",
@@ -758,6 +851,13 @@ LABELS = {
     "inspect_final": "Перевірити фінал", "fix_final": "Виправити фінал",
     "done": "Готово", "blocked": "Вичерпано правки, потрібне рішення",
 }
+
+
+def pause(task, low):
+    """Hand agent work back to the author while the account reserve is reached."""
+    if not low or task["who"] == "user" or task["action"] == "done":
+        return task
+    return dict(task, action="limit_reached", who="user", why=low, resume=task["action"], read=["workflow/usage.md"])
 
 
 def status(task):
@@ -780,7 +880,7 @@ def status(task):
         lines.extend(f"⚠️ {row['id']} спрощено · {row['simplified']['removed']} · {row['simplified']['why']}"
                      for row in task["rows"] if row.get("simplified"))
         lines.append("")
-    if task["action"] in ("write_board", "write_style", "make_sketch", "ask_reference"):
+    if task["action"] in ("write_board", "write_style", "make_sketch", "ask_reference", "limit_reached"):
         lines.append(task["why"])
     if task["action"] == "accept_image" and task.get("show"):
         lines.append("Показати поруч · " + " · ".join(task["show"]))

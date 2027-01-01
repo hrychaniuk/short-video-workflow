@@ -100,13 +100,35 @@ def check_colors(path, standard, sha256, note, key):
     require(not off, f"{key}: COLOR_DRIFT Delta E above {MAX_DELTA} for {', '.join(off)}")
 
 
-def beside(reference, path, dest):
-    """Place the reference on the left and the new image on the right at one height."""
-    with Image.open(reference) as a, Image.open(path) as b:
-        height = b.height
-        a = a.convert("RGB").resize((max(1, round(a.width * height / a.height)), height))
-        gap = max(8, height // 80)
-        sheet = Image.new("RGB", (a.width + gap + b.width, height), "white")
-        sheet.paste(a, (0, 0))
-        sheet.paste(b.convert("RGB"), (a.width + gap, 0))
-        sheet.save(dest)
+SKETCH_QUESTIONS = {
+    "follows": "Does the frame keep the subject scale, crop, light and energy of the sketch panel?",
+    "redrawn": "Is it finished new art without the sketch's arrows, numbers and rough strokes?",
+}
+
+
+def check_sketch(note, sha256, key):
+    """The approved panel guides the frame. Losing its energy and tracing it are both defects."""
+    row = note.get("sketch")
+    needed(isinstance(row, dict) and row.get("panel") == sha256, f"{key}: compare with the sketch panel in sketch.panel")
+    for name, question in SKETCH_QUESTIONS.items():
+        answer = row.get(name)
+        needed(isinstance(answer, dict) and answer.get("answer") in ("yes", "no") and detail(answer.get("seen")),
+               f"{key}: answer sketch.{name} yes or no with visible evidence. {question}")
+        require(answer["answer"] == "yes", f"{key}: OFF_SKETCH {name}: {answer['seen']}")
+
+
+def beside(references, path, dest):
+    """Place the references on the left and the new image on the right at one height."""
+    with Image.open(path) as image:
+        row = [image.convert("RGB")]
+    height = row[0].height
+    for reference in reversed(references):
+        with Image.open(reference) as image:
+            row.insert(0, image.convert("RGB").resize((max(1, round(image.width * height / image.height)), height)))
+    gap = max(8, height // 80)
+    sheet = Image.new("RGB", (sum(p.width for p in row) + gap * (len(row) - 1), height), "white")
+    x = 0
+    for picture in row:
+        sheet.paste(picture, (x, 0))
+        x += picture.width + gap
+    sheet.save(dest)

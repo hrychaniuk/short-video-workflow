@@ -35,14 +35,14 @@ Commands below follow `python3 short.py`. Use the active episode ID, actual slot
 | accept_story | Record `accept ID story --by user --words "Actual reply"` or an authorized agent decision. |
 | write_style | Describe the anchor and the author's words in the image, day, night and video fields of style.json. A run of five words shared with a file in styles/ is refused unless it comes from idea.md. |
 | write_board | Plan in board.md, write the one ordered list in shots.json, and assess all questions in creative.json per [the review example](creative.json). Record plan, the digest named in why, and cites for every answer. |
-| make_sketch | Draw every sheet at its path in sheets with the listed shots and attach the anchor. `sketch ID` binds the sheets to the plan digest. A sheet drawn for another plan is refused. |
+| make_sketch | Draw every sheet at its path in sheets with the listed shots and attach the anchor. Mark each panel as `{"s01":[x,y,width,height]}` in sheet pixels in sketches/panels.json, inside the panel border. Every shot of the video needs its own drawn panel, including graphics and replays. A missing or empty panel stops the sketch. `sketch ID` binds the sheets to the plan digest and cuts the panels out. A sheet drawn for another plan is refused, unless the author wants to keep an already approved sheet: `sketch ID --keep "Actual words"`. |
 | accept_board | `accept ID board --by user --words "Actual reply"` requires the recorded sketch and updates only pending shots. Show the files in sketches, then the Ukrainian table, simplifications and totals from status. Any plan change reopens both the sketch and this decision. The next JSON lists warning first for zero clips. Count each shot once by on_screen, including replays. Board validation precedes reference production. |
 | make_reference | Complete refs.json, inspect actual evidence, then run `check ID`. This also checks media and layers. |
 | ask_reference | A real, specific object lacks a needed view. Ask the author for that one reference and add it to refs.json. |
-| generate_image | `prepare ID s01-start` resolves the anchor, masters, visible parts and questions. Attach them. Follow workflow/usage.md for every call. Save an unused version such as media/s01-start-v01.png and the request actually sent at the returned path, prompts/s01-start-v01.json. |
+| generate_image | `prepare ID s01-start` resolves the anchor, masters, visible parts and questions. Attach them, including the shot's own sketch panel, and put guide.say into the prompt verbatim. Follow workflow/usage.md for every call. Save an unused version such as media/s01-start-v01.png and the request actually sent at the returned path, prompts/s01-start-v01.json. |
 | inspect_image | Inspect actual pixels per workflow/reviewer.md. Write the version fields returned by next (path, plan, sha256) into review.json frames[SLOT] alongside reviewer, verdict and answers. Use [review.json](review.json) for answer structure. Add [the measurements](#measured-image-checks) when next returns places or standard. Preserve other slots. |
 | reject_image or reject_clip | `reject ID SLOT FILE --reason "Observed defect"`. Repair directly within budget. Keep the old version. |
-| accept_image or accept_clip | For an image run `compare ID SLOT` and show build/SLOT-vNN-compare.png, the reference on the left. Then `approve ID SLOT FILE --by user --words "Actual reply"`. Guided, the default, requires the real user decision for every image and clip. Use --by agent with a rationale only in a mode that permits it. FILE is relative to the episode directory. |
+| accept_image or accept_clip | For an image run `compare ID SLOT` and show build/SLOT-vNN-compare.png: reference, sketch panel, new image. Then `approve ID SLOT FILE --by user --words "Actual reply"`. Guided, the default, requires the real user decision for every image and clip. Use --by agent with a rationale only in a mode that permits it. FILE is relative to the episode directory. |
 | write_scene | Add an episode-local default export in scenes/NAME.tsx. Read the scene contract below. |
 | render_draft | `draft ID` compiles the edit and renders a scaled version with clearly marked stand-ins for external clips. |
 | inspect_draft or inspect_final | Watch the exact export. Save a review under draft or final in review.json following [the inspection instructions](../workflow/video.md). |
@@ -52,6 +52,7 @@ Commands below follow `python3 short.py`. Use the active episode ID, actual slot
 | inspect_clip | Run `sheet ID s01-clip`. Inspect the file and the six samples. Record the same version fields and reviewer evidence in review.json clips[SLOT] for identity and motion. Reject failed preflight explicitly. |
 | render_final | `final ID` requires fresh approvals and all original clips. Placeholders are forbidden. |
 | accept_final or done | After a passing review record `accept ID final --by user --words "Actual reply"` when appropriate. At done deliver the verified file and `usage ID` summary. |
+| limit_reached | The account reserve is reached. Everything done is saved. Tell the author what is left, when the limit resets and which action resume names, then stop. After the reset run `usage ID check` with a fresh reading and continue. |
 | blocked | Explain the exhausted item and propose a specific change to its plan. Independent items are processed first. |
 
 The configured correction budget counts repairs after the original. Use the same --repair-of base for usage reports. The highest numeric version is current. A rejected version cannot be reapproved. Slots are SHOT-start, SHOT-end and SHOT-clip. Critical or major uncertainty blocks approval. Keep self and independent distinct.
@@ -108,7 +109,15 @@ space applies to a start image whose shot has places. Each item box must fit ins
 
 The color standard is the first approved image. Day and night light each keep their own, because the same material legitimately differs between them. Rejecting the standard passes the role to the next earliest approved image, and the remaining images need fresh measurements.
 
-The saved request must include every anchor and master listed by prepare. A file that matches a frame of another shot is refused with FOREIGN_FRAME, by content as well as by name. The same shot's start is allowed for its end image, the preceding frame for a continue start, and an approved frame for an exact copy. Storyboard sketches are refused everywhere. The record is a declaration. The code cannot see what an external generator actually received.
+The saved request must include every anchor and master listed by prepare. A file that matches a frame of another shot is refused with FOREIGN_FRAME, by content as well as by name. The same shot's start is allowed for its end image, the preceding frame for a continue start, and an approved frame for an exact copy. Whole sketch sheets and panels of other shots are refused with SKETCH_INPUT. The record is a declaration. The code cannot see what an external generator actually received.
+
+Once a sketch is approved, each frame has its own panel as a guide. It sets subject scale, crop, light and energy, never exact lines or shapes. The review adds sketch with the panel sha256 returned by next and two answers:
+
+```json
+{"sketch":{"panel":"sha256","follows":{"answer":"yes","seen":"..."},"redrawn":{"answer":"yes","seen":"..."}}}
+```
+
+A no in either rejects the frame with OFF_SKETCH: follows when the energy of the panel is lost, redrawn when the frame traces the sketch or keeps its arrows. An accepted frame keeps its panel when a later sketch leaves its scene unchanged. Sketches approved before panels existed have no panel and skip this check.
 
 ## Remotion contract
 
@@ -172,3 +181,9 @@ Follow [topic selection](../workflow/topics/README.md). Set --topic architecture
 Each styles/ID.json has a typography block. Keep one unmodified, redistributable static TTF with its matching OFL.txt in styles/fonts/ID/. Record the source, SHA-256, family and face as reported by Pillow. Verify the Ukrainian alphabet and punctuation before accepting a new font. Keep the existing face on every shot and revision. For a mixed style use the still profile's typography. Override only on request.
 
 The episode freezes the selected font, license and preset. Both new and check require box_px to fit within safe_area on the preset canvas, rounding boundaries to whole pixels. Remotion loads the frozen font and uses the preset for the caption panel. Never rasterize captions into generated frames.
+
+### Caption looks
+
+The theme defines how captions look. typography.looks holds named looks and line is the default. Each look has font, size_px and color for the quiet words, accent_font, accent_px and accent for the key words, align, a default place and either a frame or an outline for type without a frame. caps and accent_caps set uppercase. tilt is up to 3 degrees. A frame has fill, radius_px and pad_px, with optional border, border_px and inset_px, a hard offset shadow with shadow_px, rough_px for a hand-cut edge and grain from 0 to 1 for paper. Extra fonts are listed in typography.fonts with the theme folder in from. A new episode freezes every font with its license. The code refuses unreadable contrast, unknown fonts and text that does not fit. The bundled themes have title for the opening question, line for the explanation, label for a short fact and quiet for a personal or calm moment.
+
+In shots.json a cue may choose `"look":"label"`, a hint `"place":"top-left"` and `"accent":"струм"`, whole words repeated from its text. The accent takes its own large row, so choose the one or two words that carry the meaning. A caption has at most three rows. place is top, middle or bottom with left, center or right, inside the safe area. Read the picture and hint a place away from the subject and its path. Once the opening frame is reviewed, its space marks are avoided: the code keeps a clear hint or moves the caption to the nearest place that covers the least. A graphic keeps captions at the bottom. Remotion draws the box, its frame and a short entrance. Lines break by meaning. Episodes without looks keep the single panel. Inspect every cue on the real pictures at phone size.

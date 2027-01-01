@@ -594,8 +594,8 @@ class Workflow(unittest.TestCase):
         shots, refs = self.shape()
         self.board(shots)
         top, side, front = [short.prepare(self.folder, shots, self.state, s["id"]+"-start") for s in shots]
-        self.assertEqual(len(top["attach"]), 1)
-        self.assertEqual(len(side["attach"]), 2)
+        self.assertEqual(len(top["attach"]), 2)
+        self.assertEqual(len(side["attach"]), 3)
         self.assertNotIn("core", front["compare"]["shape"])
         self.assertIn("core", side["compare"]["shape"])
         self.assertIn("Two front arcs", front["identity"])
