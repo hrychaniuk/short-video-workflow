@@ -58,6 +58,24 @@ So drawing starts with Terra and is compared with Sol. Luna does not draw. It ma
 
 The run asks for the prompt to be used word for word. If the tool returns the revised prompt, it is saved beside the request so that added words are visible.
 
+## Choosing options
+
+The lead chat asks with a question card instead of free text. Each question has two to four options. The recommended one comes first and is labeled, and the author can always type another answer.
+
+| Question | Options, recommended first |
+|---|---|
+| Which model draws this stage? | Terra, Sol, both for comparison (two generations) |
+| How many frames at a time? | One, or three in parallel once the look is accepted |
+
+- Ask once per stage, before the first generation, never before every frame. Ask again only when the author wants to change or compare something.
+- Save the answer in the episode, so a new chat does not repeat the question. An episode without an answer uses the recommended options, which still need the author's yes before the first generation.
+- State the number of generations in any option that costs more than one.
+- Record the model, effort, time and usage of every version, and show them beside the frame. After a few frames the author can compare models on real results.
+- When both models draw, show the two versions side by side under neutral labels and name the models after the choice.
+- A question card never replaces the author's yes or no on an image.
+
+Claude Code has such cards now. Codex has a similar tool, but in its regular mode it depends on `default_mode_request_user_input`, which is off and marked as under development in the installed version. If Codex leads, the same questions are asked as short numbered text.
+
 ## Drawing in parallel
 
 Once every prompt is approved, frames do not depend on each other and can be drawn at the same time. This saves waiting, not the limit. A shared mistake in style would also repeat in every frame.
@@ -92,7 +110,7 @@ codex exec --ephemeral --json --skip-git-repo-check
   --image anchor.png --image masters.png --image panel.png
 ```
 
-The model and effort belong in the configuration, not in code. The trial compares Terra and Sol.
+The model and effort come from the author's saved choice, with defaults in the configuration, not in code. The trial compares Terra and Sol.
 
 ## Already checked
 
