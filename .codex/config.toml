@@ -1,0 +1,4 @@
+# Default model for Codex chats and runs in this repository.
+# It keeps work off Astra, which uses the limit much faster.
+# For a single run use: codex -m MODEL
+model = "gpt-6.1-terra"
