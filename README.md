@@ -1,42 +1,40 @@
-# Від ідеї до готового MP4
+# From an idea to a finished MP4
 
-**На виході готовий MP4.** Спочатку ти бачиш чернетку всього ролика з рухом, титрами й доступним звуком. Після її погодження чат готує завдання для зовнішнього генератора лише там, де потрібні окремі відеокліпи. Монтаж і фінальний експорт виконує Remotion локально.
+**The output is a finished MP4.** Review the whole edit with motion, captions and available sound before ordering external clips. Remotion assembles both the preview and the full-resolution export locally.
 
-[English version](README.en.md) · [Технічна документація](docs/technical.md)
+[Technical setup](docs/technical.md)
 
-## Як почати в чаті
+## Start in chat
 
-Відкрий корінь цього репозиторію в Codex або Claude Code. Напиши ідею своїми словами, додай референс чи просто скажи «Хочу зробити ролик». Якщо теми ще немає, агент поставить одне коротке запитання. Далі він перевірить факти, запропонує сюжет і покаже розкадровку. Команди вводити не потрібно.
+Open this repository root in Codex or Claude Code. Describe an idea, attach a reference or ask to start a short. If the topic is missing, the agent asks one short question. It checks facts, proposes a story and shows a timed board. The agent handles commands.
 
-Для нового чату відкрий ту саму локальну папку й назви епізод. Агент перевірить версію репозиторію і визначить наступний крок за файлами та попередніми рішеннями. Для поточного проєкту збережуться вибрані стиль, шрифт, формат і налаштування.
+To resume, open the same local checkout and name the episode. The agent checks repository freshness and reads the next action from files and decisions. Each episode keeps its own configuration, theme and caption font.
 
-## Які рішення залишити собі
-
-| Режим | Коли чат зупиниться |
+| Mode | Your decisions |
 |---|---|
-| Guided, типовий | Кожне погодження, зокрема кожна картинка й кожен кліп |
-| Assisted | Сюжет, розкадровка, кожна картинка, чернетка, фінал |
-| Autonomous | Кожна картинка, справжня перешкода або дія, що потребує окремого дозволу |
+| Guided, default | Every acceptance, including each image and clip |
+| Assisted | Story, board, every image, draft and final |
+| Autonomous | Every image, actual blockers and actions requiring explicit permission |
 
-Якщо щось неправильно, достатньо вказати на це. Картинку агент намалює заново, змінивши лише назване, а в іншому збереже вдалі частини й виправить дефект у межах ліміту. Коли спроби вичерпано, він опрацює незалежні плани та повернеться з конкретним варіантом вирішення. Запит «перевір, чи тут є помилка» запускає лише перевірку.
+You judge every image. The agent shows it and waits, without spending usage on its own inspection. Ask for a check when you want one. A rejected image is drawn again from the original references with the same prompt, never over the old picture. Elsewhere, pointing out a defect requests a focused repair within the configured budget, and accepted elements stay intact. At the limit it continues independent work and returns with a specific alternative. Inspection-only requests never initiate drawing.
 
-## Як будується ролик
+## How shots become a video
 
-Якщо додати референс, його вигляд стане зразком для всього ролика. Перед погодженням розкадровки чат намалює аркуш із грубими ескізами одразу всіх планів, а не лише першого. Після зміни плану потрібен новий «+», а новий ескіз — лише якщо старий уже не підходить. Погоджений ескіз стає орієнтиром для чистих кадрів: композиція, світло й енергія беруться з нього, але малюнок створюється заново. Кожну нову картинку він показує поруч із референсом і чекає на твоє рішення. Сам він картинки не перевіряє, щоб не витрачати ліміт. Якщо кадр не підходить, напиши чому, і він намалює новий за тим самим промптом, а не поверх старого. Потрібна перевірка — попроси про неї.
+A reference image sets the look of the whole video. Before board approval the agent draws a sheet of rough sketches covering every shot. Every shot also gets a short table of its elements with direction, risk and safeguard. The code sets the risk from the type of movement. Any plan change needs a new approval, and a new sketch unless you keep the approved one. Each approved panel then guides the scale, light and energy of its clean frame without being copied. Each new image is shown beside the reference with the element table of its shot.
 
-Разом з ескізом чат покаже таблицю «План → Що бачимо → Ракурс → Де опиниться → Хто робить», скаже, що довелося спростити й чому, і підсумує кількість планів та секунди для кожного інструмента. Якщо кліпів Flow немає, попередить про це в першому рядку. Для кожного плану буде ще коротка таблиця «Елемент → Рух і напрямок → Ризик → Страховка» і список складних об’єктів. Ризик визначає код за типом руху. Ту саму таблицю чат покаже біля готового кадру.
+With the sketch the agent shows what each shot depicts, its angle, where moving items end, anything that was simplified and why, who makes it, and total shots and screen seconds per tool. With zero Flow clips, the warning comes first.
 
-| Що бачимо | Хто робить |
+| What the viewer sees | Who makes it |
 |---|---|
-| Фізичний рух у сцені, зокрема робота механізму | Flow |
-| Нерухомий об’єкт, навколо якого змінюється ракурс | Flow |
-| Повільне наближення або панорама по статичній картинці | Remotion |
-| Точні числа, порівняння, будова окремого вузла | Remotion · схема кодом або готова ілюстрація |
-| Титри, накладки, звук, монтаж і експорт | Remotion |
+| Physical movement in a setting, including mechanisms | Flow |
+| A stationary subject seen from changing viewpoints | Flow |
+| Gentle camera movement over a still picture | Remotion |
+| Exact quantities, comparisons or internal structure | Remotion with a coded diagram or still illustration |
+| Captions, overlays, audio, editing and export | Remotion |
 
-Для складних об’єктів агент збере бібліотеку ракурсів і деталей. Для Flow зазвичай вистачить повного стартового кадру в середовищі. Кінцевий кадр потрібен, коли важливе точне положення наприкінці. Фотографічні деталі механізму в русі залишаються у Flow.
+Complex subjects keep their reference library of views and parts. Flow usually needs one complete starting image in context. Add an end image only for a precise final position. Physical motion of photographic parts belongs in Flow.
 
-Чернетка обов’язкова. На місці майбутніх кліпів видно позначені тимчасові кадри. Агент перевіряє чернетку й фінал перед погодженням. Якщо є технічна помилка, він виправляє її й повторно перевіряє файл.
+The mandatory draft marks placeholders for pending clips. The agent checks both the draft and the final before approval, repairs technical defects and reviews each changed export.
 
 ```mermaid
 flowchart TD
@@ -83,10 +81,8 @@ flowchart TD
     U -- Yes --> E[Deliver versioned MP4]
 ```
 
-## Що потрібно для роботи
+## Requirements and handoff
 
-Потрібні локальний доступ до файлів, налаштовані Python та Node.js і залежності з [інструкції](docs/technical.md). Для фактів потрібен пошук, для створення зображень — доступний генератор. Якщо потрібні зовнішні кліпи, агент підготує ZIP із погодженими кадрами й англомовними промптами. Кліпи з Flow або іншого сервісу треба повернути в проєкт. Автоматичне замовлення кліпів не підключене.
+Use local file access, Python and Node.js with the [project dependencies](docs/technical.md). Fact checks require search. Generated stills require an available image tool. For external clips the agent prepares a ZIP of approved frames and English prompts. Return the results from Flow or another generator to the local episode. There is no automatic clip ordering.
 
-Після кожної генерації агент повідомляє доступні показники використання. Зміна ліміту стосується всього облікового запису. Коли вимірювання недоступне, чат про це скаже. Коли лишається 20% денного або п’ятигодинного ліміту, чат зберігає зроблене й зупиняється до оновлення. Довгий чат витрачає ліміт швидше, тому новий етап краще починати в новому чаті. Достатньо написати «Продовжуй ID».
-
-Усі матеріали залишаються в локальній папці епізоду. Готові версії зберігаються в `episodes/ID/exports/`. Старі епізоди попередньої схеми залишаються без змін.
+The agent reports measured usage after each generation and discloses missing readings. Account-wide changes can include other work. At 20% left of the daily or 5-hour limit the chat saves its work and stops until the reset. A long chat uses the limit faster, so start each new stage in a new chat and write "Continue ID". Keep local backups. Versioned exports live in `episodes/ID/exports/`. Earlier episode schemas remain untouched.

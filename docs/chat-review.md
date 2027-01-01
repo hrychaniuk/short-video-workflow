@@ -1,45 +1,45 @@
-# Чи підходить цей процес для пізнавальних Shorts?
+# Does this process suit educational Shorts?
 
-Окремий аналіз v0.2 · 26.12.2026. Джерела без дати публікації перевірено цього дня.
+Separate analysis of v0.2 · 26 December 2026. Sources without a publication date were checked that day.
 
-**Так, для підготовки кадрів короткого пояснення.** Найцінніший результат — автор починає з нечіткої думки, а виходить із перевіреною історією і комплектом для анімації. Попередня версія вимагала вже сформульованої теми та не перевіряла наявності зображень при передачі. Тепер обидві межі процесу описані явно. Якість окремих генерацій залежить від інструмента, доступного в чаті.
+**Yes, for preparing the frames of a short explanation.** The most valuable result is that the author starts with a vague thought and leaves with a checked story and a package for animation. The previous version required an already worded topic and did not check that images existed at handoff. Both limits of the process are now described explicitly. The quality of individual generations depends on the tool available in the chat.
 
-## Порівняння
+## Comparison
 
-| Практика і джерело | Що відомо | Що варто зробити тут |
+| Practice and source | What is known | What to do here |
 |---|---|---|
-| [Jenny Hoyos, інтерв’ю YouTube, 28.01.2025](https://blog.youtube/creator-and-artist-stories/youtube-shorts-deep-dive/) | Авторка розглядає короткий ролик як мініісторію і надає особливої ваги першій секунді. | Перевірити перший кадр на телефоні без звуку. Гігантські вуха тіні мають одразу викликати запитання. Це порада автора, універсальної межі в одну секунду не встановлено. |
-| [Kurzgesagt, опис власного процесу](https://kurzgesagt.org/what-we-do?visit=videos) | Команда досліджує тему, звертається до експертів, готує джерела і скорочує сценарій у кілька проходів. | Для 24 секунд узяти одне твердження, умову його істинності та спосіб показати наслідок. Зберігати джерела. Вебпошук агента сам по собі не дорівнює експертній рецензії. |
-| [Charline Prat і COMBO, Google Flow Sessions, 23.04.2026](https://blog.google/innovation-and-ai/models-and-research/google-labs/flow-sessions-artists-lessons/) | Для узгодженості фактур, персонажів і світу митці збирали бібліотеки референсів. | Після першого погодженого кадру показувати наступні поруч з еталоном. Форма зайця належить предмету, туш або гуаш — стилю. |
-| [Runway, організація планів](https://help.runwayml.com/hc/en-us/articles/26871350018835-How-to-create-longer-videos-and-films) | План розкадровки може відповідати одній генерації. Заздалегідь задають камеру, світло й дію. | Зберегти «один план — один кліп». Якщо рух надто складний, показати два положення через склейку. |
-| [Runway Agent](https://help.runwayml.com/hc/en-us/articles/51601639579667-Creating-with-Runway-Agent) | Уже підтримує розмову, розкадровки, аркуші персонажів і налаштування погодження генерацій. | Дати автору коротку розмову і зрозумілі точки вибору. Перевіряти видимий результат, бо план агента не гарантує точності зображення. |
-| [Google Flow Agent](https://support.google.com/flow/answer/17093911?hl=en) і [оновлення від 15.12.2026](https://blog.google/innovation-and-ai/models-and-research/google-labs/google-flow-agent-preview/) | У Flow є розмова й планування. Розширений режим багатокрокової роботи анонсовано в ранньому доступі для частини Ultra на комп'ютері. | Якщо потрібні лише разові кадри у Flow, спочатку спробувати його власний чат. Окремий проєкт особливо корисний для серії, де накопичуються перевірені факти, картки предметів, історія правок і результати з різних генераторів. |
+| [Jenny Hoyos, YouTube interview, 28 January 2025](https://blog.youtube/creator-and-artist-stories/youtube-shorts-deep-dive/) | The creator treats a short as a mini story and gives special weight to the first second. | Check the first frame on a phone without sound. The giant ears of the shadow should raise a question at once. This is a creator's advice. No universal one-second limit is established. |
+| [Kurzgesagt on its own process](https://kurzgesagt.org/what-we-do?visit=videos) | The team researches a topic, consults experts, prepares sources and shortens the script in several passes. | For 24 seconds take one claim, the condition that makes it true and a way to show the consequence. Keep the sources. An agent's web search alone is not an expert review. |
+| [Charline Prat and COMBO, Google Flow Sessions, 23 April 2026](https://blog.google/innovation-and-ai/models-and-research/google-labs/flow-sessions-artists-lessons/) | Artists built reference libraries to keep textures, characters and the world consistent. | After the first approved frame show the next ones beside the master. The shape of the hare belongs to the object, ink or gouache to the style. |
+| [Runway on organizing shots](https://help.runwayml.com/hc/en-us/articles/26871350018835-How-to-create-longer-videos-and-films) | A storyboard shot can match one generation. Camera, light and action are set in advance. | Keep "one shot, one clip". If a movement is too complex, show two positions with a cut. |
+| [Runway Agent](https://help.runwayml.com/hc/en-us/articles/51601639579667-Creating-with-Runway-Agent) | Already supports conversation, storyboards, character sheets and generation approval settings. | Give the author a short conversation and clear decision points. Check the visible result, because an agent's plan does not guarantee an accurate image. |
+| [Google Flow Agent](https://support.google.com/flow/answer/17093911?hl=en) and [the update of 15 December 2026](https://blog.google/innovation-and-ai/models-and-research/google-labs/google-flow-agent-preview/) | Flow has conversation and planning. An extended multi-step mode is announced in early access for some Ultra users on a computer. | If only occasional frames in Flow are needed, try its own chat first. A separate project is most useful for a series, where checked facts, object cards, edit history and results from different generators add up. |
 
-Це зіставлення опублікованих процесів і можливостей. Немає даних, що v0.2 вже швидша, дешевша чи дає більше переглядів. Для довгих освітніх фільмів і мистецьких проєктів взяті окремі прийоми. Їхні масштаби виробництва відрізняються від роботи одного автора.
+This compares published processes and features. There is no data that v0.2 is already faster, cheaper or brings more views. Individual techniques come from long educational films and art projects, whose production scale differs from the work of one author.
 
-## Що змінилося після перегляду v0.1
+## What changed after the review of v0.1
 
-| Ситуація | Ризик у v0.1 | Очікувана поведінка v0.2 |
+| Situation | Risk in v0.1 | Expected behavior in v0.2 |
 |---|---|---|
-| «Хочу ролик», без теми | Передчасна перевірка неіснуючої тези | Одне коротке запитання, без створення порожньої папки |
-| «Єдине побажання — гуаш» | Стиль легко сплутати з ідеєю | Запам’ятати техніку та уточнити тему |
-| «Тінь», «вода», фото | Занадто широкий пошук | 2–3 конкретні питання для глядача |
-| Повна історія й фінал | Повторний вибір сюжету | Перевірка, потім плани |
-| Автор не назвав довжину | Один 8-секундний план замість серії | Приблизно 24 с для ролика, 8 с для окремого кліпу |
-| Автор пише «далі» після картинки без перевірки | Зайва генерація | Тільки перевірити результат |
-| Бракує доступу до генератора | Текст легко сприйняти як готові кадри | Явно назвати обмеження й передати запит для зовнішнього генератора |
-| Збережено погодження, але загублено файл | Промпт можна зібрати навіть без кадру | Видачу повного архіву зупинити, пояснити, що треба повернути |
+| "I want a video" with no topic | Premature check of a claim that does not exist | One short question, no empty folder created |
+| "My only wish is gouache" | Style is easily confused with the idea | Remember the technique and ask for the topic |
+| "Shadow", "water", a photo | Search is too broad | Two or three concrete questions for the viewer |
+| A full story with an ending | The plot is chosen again | Check, then plan shots |
+| The author gave no length | One 8-second shot instead of a series | About 24 s for a video, 8 s for a single clip |
+| The author writes "next" after an unchecked image | Unneeded generation | Only check the result |
+| No access to a generator | Text is easily taken for finished frames | Name the limitation and hand over a request for an external generator |
+| The approval is saved but the file is lost | The prompt can be built even without a frame | Stop the full archive and explain what must be returned |
 
-## Де це працює
+## Where it works
 
-[Codex читає AGENTS.md](https://developers.openai.com/codex/guides/agents-md) на шляху від кореня проєкту до робочої папки. Починай новий чат у самій папці проєкту. Для Claude Code передбачено [підключення правил через CLAUDE.md](https://code.claude.com/docs/en/memory). Окрему команду викликати не потрібно. Підключений [GitHub у звичайному ChatGPT](https://help.openai.com/en/articles/11145903-connecting-github-to-chatgpt) дає пошук і читання. Сам факт підключення не гарантує завантаження правил, запуск локальних інструментів або запис кадрів.
+[Codex reads AGENTS.md](https://developers.openai.com/codex/guides/agents-md) on the path from the project root to the working folder. Start a new chat in the project folder itself. Claude Code [connects the rules through CLAUDE.md](https://code.claude.com/docs/en/memory). No separate command is needed. Connected [GitHub in regular ChatGPT](https://help.openai.com/en/articles/11145903-connecting-github-to-chatgpt) gives search and reading. The connection alone does not guarantee that rules are loaded, local tools run or frames are saved.
 
-Діалог веде модель за інструкціями. Збережені файли дозволяють відновити роботу, але медіа поза Git треба перенести окремо. Якщо чат дозволяє лише показати картинку без збереження, автору знадобиться передати файл для пакування. Під час відсутності автора чат не працює у фоновому режимі.
+The model leads the dialogue by instructions. Saved files allow work to resume, but media outside Git must be moved separately. If a chat can only show an image without saving it, the author has to hand over the file for packaging. The chat does not work in the background while the author is away.
 
-## Як перевірити на своїй серії
+## How to test it on your own series
 
-Почни в новій сесії з «Хочу ролик». Перевір три входи — без теми, з одним словом і з готовою історією. Далі пройди хоча б один ролик до відкриття архіву у своєму редакторі. На півдорозі відкрий новий чат і перевір, чи знайшов він останній погоджений кадр.
+Start a new session with "I want a video". Test three inputs: no topic, one word and a finished story. Then take at least one video as far as opening the archive in your editor. Halfway through, open a new chat and check whether it found the last approved frame.
 
-Записуй кількість повторних питань, часу до першої придатної картинки, генерацій на погоджений план і помилок передачі. Для порівняння зроби однакову коротку сцену у Flow Agent та через цей проєкт з однаковими референсами і лімітом спроб. Обирай процес за часом до придатних кадрів та кількістю змістових помилок. Окремо оціни, чи вдалося використати попередні матеріали в наступному випуску.
+Record the number of repeated questions, time to the first usable image, generations per approved shot and handoff errors. For comparison make the same short scene in Flow Agent and through this project with identical references and attempt limits. Choose the process by time to usable frames and the number of content errors. Judge separately whether earlier materials could be used in the next episode.
 
-[Приклад розмови](../README.md) · [Попереднє дослідження](research-v21.md) · [Технічна довідка](technical.md)
+[Sample flow](../README.md) · [Earlier research](research-v21.md) · [Technical reference](technical.md)

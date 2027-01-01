@@ -1,80 +1,80 @@
-# Від BASE PROMPT v21 до робочої папки ролика
+# From BASE PROMPT v21 to a working video folder
 
-Дослідження і проєкт структури · 26 грудня 2026 року
+Research and structure design · 26 December 2026
 
-Для документації та репозиторіїв без дати публікації вказую дату перегляду — 26.12.2026. Тарифи наведені за публічними таблицями. Твій акаунт і фактичну якість генерацій я не перевіряв.
+For documentation and repositories without a publication date the viewing date is given, 26 December 2026. Prices come from public tables. Your account and the actual quality of generations were not checked.
 
-## Висновок у п’яти реченнях
+## Conclusion in five sentences
 
-Варто завести приватний Git і зберегти шість етапів v21. Для старту вистачить однієї команди, яка читає поточний стан ролика й відкриває інструкцію потрібного етапу. У кожного ролика мають бути власний вибір стилю, список погоджених кадрів і точні промпти конкретних спроб. Найбільше часу можна заощадити, якщо після правки видно, які плани треба переглянути та з якого кадру продовжити. Автоматизацію платних генерацій я б відкладав, доки п’ять роликів не покажуть, де саме втрачаються час і кредити.
+It is worth starting a private Git repository and keeping the six stages of v21. One command that reads the current state of a video and opens the instructions for the needed stage is enough to start. Each video should have its own choice of style, list of approved frames and exact prompts of specific attempts. The most time can be saved when an edit shows which shots must be reviewed and which frame to continue from. I would postpone automating paid generations until five videos show where time and credits are actually lost.
 
-## 1. Що варто запозичити
+## 1. What to borrow
 
-**Досвід практиків** · усі три репозиторії переглянуто 26.12.2026. Це приклади процесів, їхні результати не перевірені незалежно.
+**Practitioner experience** · all three repositories were viewed on 26 December 2026. They are examples of processes, and their results are not independently verified.
 
-- [0xadvait/ai-video-pipeline](https://github.com/0xadvait/ai-video-pipeline#what-didnt-work-and-what-i-learned). У проєкті з 28 панелями текстовий опис не втримував форму голови й товщину кінцівок. За словами автора, аркуш персонажа як вхідне зображення виправив проблему. Коли текстова заборона тіні не працювала, автор змінив відеомодель. Висновок для v21 — записувати невдалі спроби разом із моделлю, а перед зміною моделі перевіряти, чи можна спростити план.
-- [hamlog-ai/ai-drama-pipeline](https://github.com/hamlog-ai/ai-drama-pipeline/blob/main/skills/ai-character-drama/SKILL.md). Зберігає стан у project.json, зв’язує персонажів, реквізит і локації з планами, перевіряє результат перед складанням. Для короткого ролика достатньо поля uses у плані. Коли змінилася ручка насоса, шукаєш усі плани з pump-01.
-- [exiao/video-skills](https://github.com/exiao/video-skills). Створення персонажів, розкадровка й перевірка результатів рознесені по інструкціях. Для останніх двох проєктів я не знайшов надійного публічного порівняння того, від чого відмовились і скільки це заощадило.
+- [0xadvait/ai-video-pipeline](https://github.com/0xadvait/ai-video-pipeline#what-didnt-work-and-what-i-learned). In a project with 28 panels a text description did not hold the head shape and limb thickness. The author says a character sheet as an input image fixed the problem. When a text ban on a shadow did not work, the author changed the video model. The conclusion for v21 is to record failed attempts with the model, and before changing the model to check whether the shot can be simplified.
+- [hamlog-ai/ai-drama-pipeline](https://github.com/hamlog-ai/ai-drama-pipeline/blob/main/skills/ai-character-drama/SKILL.md). Keeps state in project.json, links characters, props and locations to shots and checks the result before assembly. For a short video a uses field in the shot is enough. When the pump handle changes, you find every shot with pump-01.
+- [exiao/video-skills](https://github.com/exiao/video-skills). Character creation, storyboarding and result checks are split into separate instructions. For the last two projects I found no reliable public comparison of what was dropped and how much it saved.
 
-**Що показали дослідження**
+**What studies showed**
 
-- [AI Chains, 17.03.2022](https://arxiv.org/abs/2110.01691). У дослідженні з 20 учасниками ланцюжки з доступними проміжними результатами поліпшили якість виконання завдань і контроль користувача.
-- [Decomposed Prompting, 11.04.2023](https://arxiv.org/abs/2210.02406). На низці задач міркування з GPT-3 поділ на підзадачі перевершив попередні методи. [Lost in the Middle, 20.11.2023](https://arxiv.org/abs/2307.03172) зафіксувало залежність від позиції інформації в довгому контексті під час пошуку даних і відповідей на запитання.
-- Жодна з цих робіт не встановлює межу в 3 371 слово чи перевагу шести команд для Flow. У v21 ти вже розділив роботу між відповідями. Перевіряти треба ефект від меншого контексту та записаних рішень.
-- [Anthropic, 19.12.2024](https://www.anthropic.com/engineering/building-effective-agents) рекомендує послідовні виклики для зрозумілих підзадач із проміжними перевірками, застерігаючи про додаткову затримку. [Claude Code, документація](https://code.claude.com/docs/en/skills) підтверджує, що повне тіло навички завантажується при використанні. Простий поділ на файли не допоможе, якщо агент одразу прочитає їх усі.
+- [AI Chains, 17 March 2022](https://arxiv.org/abs/2110.01691). In a study with 20 participants, chains with accessible intermediate results improved task quality and user control.
+- [Decomposed Prompting, 11 April 2023](https://arxiv.org/abs/2210.02406). On a number of reasoning tasks with GPT-3, splitting into subtasks beat earlier methods. [Lost in the Middle, 20 November 2023](https://arxiv.org/abs/2307.03172) recorded a dependence on the position of information in a long context during retrieval and question answering.
+- None of these works establishes a limit of 3,371 words or the advantage of six commands for Flow. In v21 you already split the work between replies. What needs testing is the effect of a smaller context and recorded decisions.
+- [Anthropic, 19 December 2024](https://www.anthropic.com/engineering/building-effective-agents) recommends sequential calls for clear subtasks with intermediate checks and warns about added latency. [The Claude Code documentation](https://code.claude.com/docs/en/skills) confirms that the full body of a skill is loaded when used. Simply splitting into files does not help if the agent reads them all at once.
 
-## 2. Слабкі місця саме v21
+## 2. Weak spots of v21 itself
 
-| Де виникає помилка | Як виправити |
+| Where the error appears | How to fix it |
 |---|---|
-| Кожен крок читає лише попередній файл | Крок 4 потребує паспорта, сталих ознак, конкретного плану, стилю та погоджених референсів. Крок 5 потребує ще й фактичного зображення. Задати входи явно. |
-| Умовна команда «ок» залежить від останніх реплік | Записувати pending_action, target і check_due. Якщо зображення ще не перевірено, «ок» запускає тільки перевірку. Новий чат читає стан перед будь-якою дією. |
-| Стиль зашито у вступ, STYLE, LIGHT, шаблон відео й перевірку | Залишити у загальних правилах геометрію, пропорції, заборону тексту, групу D. Опис техніки, світла й перше речення відео брати з обраного стилю. |
-| Після правки паспорт і кадри можуть суперечити один одному | Позначати залежні плани needs_review. До перегляду не відправляти старий кадр у Flow. Не перемальовувати автоматично. |
-| Перший кадр серії може закріпити помилку на всіх наступних | Окремо схвалити стиль і предмет. Для нового ракурсу брати найкращий затверджений вид предмета. Для правки брати саме версію, яку виправляють. |
-| Крок 3 посилається на крок 4, а продовження з кроку 4 чекає кроку 5 | Винести формат «Малюю» до спільних правил. Блокувати лише продовження до отримання справжнього останнього кадру готового кліпу. За наявності D залишити правило v21 про склейку. |
-| Кліп на 6 секунд після зрізання першої секунди дає 5 секунд | Окремо рахувати тривалість генерації й монтажу. 4 × 6 с мінус два зрізи по 1 с дають 22 с. Зберегти 8 с за замовчуванням v21 для запиту без тривалості. Для серії явно задавати 20–30 с. |
-| Одна невдача випадкова, дві правки нібито доводять межу моделі | Зберегти ліміт як правило економії. Причину позначати гіпотезою, якщо немає контрольного повтору. |
+| Each step reads only the previous file | Step 4 needs the passport, constant features, the specific shot, the style and approved references. Step 5 also needs the actual image. Define inputs explicitly. |
+| The conditional command "ok" depends on the latest replies | Record pending_action, target and check_due. If the image is not checked yet, "ok" starts only the check. A new chat reads the state before any action. |
+| The style is hardcoded in the intro, STYLE, LIGHT, the video template and the check | Keep geometry, proportions, the text ban and group D in the shared rules. Take the technique, light and first video sentence from the chosen style. |
+| After an edit the passport and frames can contradict each other | Mark dependent shots needs_review. Do not send the old frame to Flow before review. Do not redraw automatically. |
+| The first frame of a series can lock an error into all the next ones | Approve the style and object separately. For a new angle take the best approved view of the object. For a correction take the exact version being corrected. |
+| Step 3 refers to step 4, and continuing from step 4 waits for step 5 | Move the "Drawing" format to the shared rules. Block only the continuation until the real last frame of the finished clip arrives. With D present keep the v21 rule about the cut. |
+| A 6-second clip gives 5 seconds after trimming the first second | Count generation and edit durations separately. 4 × 6 s minus two trims of 1 s gives 22 s. Keep the v21 default of 8 s for a request without a duration. For a series set 20–30 s explicitly. |
+| One failure is random, two corrections supposedly prove a model limit | Keep the limit as a rule for saving. Mark the cause as a hypothesis if there is no control repeat. |
 
-## 3. Що тримає зовнішність між планами
+## 3. What keeps the look between shots
 
-Моя послідовність проб для серії з 4–6 планів така.
+My order of trials for a series of 4–6 shots is as follows.
 
-1. **Короткий паспорт** з кількістю частин, місцями кріплення й дозволеними змінами. Текст дає критерії перевірки, але слабко фіксує силует.
-2. **Один погоджений кадр** для схожого ракурсу. Для кінцевого кадру редагувати стартовий. Для нового плану повертатися до найкращого погодженого оригіналу, щоб не накопичувати дрібних відхилень.
-3. **Аркуш ракурсів** лише якщо справді потрібні профіль, спина чи розріз. Спочатку звірити ракурси між собою. Для одного ракурсу спробувати окрему вирізку, щоб сітка або дублікати не перейшли в кадр.
-4. **Кілька референсів** коли ролі різні. Наприклад, фото реального насоса для будови й малюнок для техніки. Додавати по одному. [MultiBind, препринт 23.03.2026](https://arxiv.org/abs/2603.21937) описує перенесення атрибутів між об’єктами. Це не доводить, що одна картинка завжди краща.
-5. **Донавчання** розглядати для героя багатьох випусків після тестів на нових ракурсах. [DreamBooth, 15.03.2023](https://arxiv.org/abs/2208.12242) демонструє персоналізацію за кількома фото. Потрібна сумісна модель для навчання й використання, правильний набір даних і повторна перевірка. Немає підстав очікувати точного відтворення зубців чи шарнірів. Для критичної геометрії краще погоджений кресленик або фіксований ракурс.
+1. **A short passport** with the number of parts, attachment points and allowed changes. Text gives criteria for checking but holds the silhouette weakly.
+2. **One approved frame** for a similar angle. For an end frame edit the start frame. For a new shot return to the best approved original so small deviations do not add up.
+3. **A sheet of angles** only if a profile, back or section is really needed. First compare the angles with each other. For one angle try a separate crop so the grid or duplicates do not enter the frame.
+4. **Several references** when their roles differ. For example, a photo of a real pump for construction and a drawing for technique. Add one at a time. [MultiBind, preprint of 23 March 2026](https://arxiv.org/abs/2603.21937) describes the transfer of attributes between objects. This does not prove that one picture is always better.
+5. **Fine-tuning** is worth considering for the hero of many episodes after tests on new angles. [DreamBooth, 15 March 2023](https://arxiv.org/abs/2208.12242) demonstrates personalization from a few photos. It needs a compatible model for training and use, a proper dataset and a repeated check. There is no reason to expect exact reproduction of teeth or hinges. For critical geometry an approved drawing or a fixed angle is better.
 
-## 4. Генератори й ціна
+## 4. Generators and price
 
-Публічного незалежного тесту саме на твоїх технічних ілюстраціях, зміні ракурсів і карті руху A–D не знайшов. Нижче кандидати для тесту. Ціна стосується однієї спроби. Дані перевірено 26.12.2026.
+I found no public independent test on your technical illustrations, angle changes and the A–D motion map. Below are candidates for a test. The price is for one attempt. Data checked on 26 December 2026.
 
-| Інструмент | Референси й режим | Ціна |
+| Tool | References and mode | Price |
 |---|---|---|
-| [Nano Banana 3 у Flow](https://support.google.com/flow/answer/16352836?hl=en) | До 14 картинок. Для першого тесту взяти 1–2 | [0 кредитів за зображення](https://support.google.com/flow/answer/16729550?hl=en). До 20 / 150 / 600 генерацій 1K на день для безплатного / Plus чи Pro / Ultra |
-| [Runway Gen-4 Image](https://help.runwayml.com/hc/en-us/articles/40042718905875-Creating-with-Gen-4-Image-References) | До 3 активних референсів | [API](https://docs.dev.runwayml.com/guides/pricing/) — $0.05 за 720p або $0.08 за 1080p |
-| [Veo 3.1 Lite у Flow](https://support.google.com/flow/answer/16352836?hl=en) | 9:16, старт або старт і кінець, 4/6/8 с. Окремий режим Ingredients тільки 8 с | [720p](https://support.google.com/flow/answer/16526234?hl=en) — 10 кредитів, Ultra 5 у звичайному режимі |
-| [Omni Flash 1.2 у Flow](https://support.google.com/flow/answer/16352836?hl=en) | 9:16, Frames або Ingredients, 3–10 с, до 15 с із підпискою. Frames у вебверсії | [За перші 10 с](https://support.google.com/flow/answer/16526234?hl=en) — 1 кредит/с у 360p або 3 у 720p, далі 2 або 6 за кожну додаткову секунду |
-| [Seedance 2.5 Flash через Runway](https://docs.dev.runwayml.com/assets/inputs/) | До 10 зображень, 5 відео, 5 аудіо. 4–30 с, є 720×1280 | [API](https://docs.dev.runwayml.com/guides/pricing/) — $0.20/с у 720p плюс $0.10/с вхідного відео, фото без доплати |
+| [Nano Banana 3 in Flow](https://support.google.com/flow/answer/16352836?hl=en) | Up to 14 images. Take 1–2 for the first test | [0 credits per image](https://support.google.com/flow/answer/16729550?hl=en). Up to 20 / 150 / 600 1K generations a day for free / Plus or Pro / Ultra |
+| [Runway Gen-4 Image](https://help.runwayml.com/hc/en-us/articles/40042718905875-Creating-with-Gen-4-Image-References) | Up to 3 active references | [API](https://docs.dev.runwayml.com/guides/pricing/), $0.05 for 720p or $0.08 for 1080p |
+| [Veo 3.1 Lite in Flow](https://support.google.com/flow/answer/16352836?hl=en) | 9:16, start or start and end, 4/6/8 s. The separate Ingredients mode is 8 s only | [720p](https://support.google.com/flow/answer/16526234?hl=en), 10 credits, 5 on Ultra in regular mode |
+| [Omni Flash 1.2 in Flow](https://support.google.com/flow/answer/16352836?hl=en) | 9:16, Frames or Ingredients, 3–10 s, up to 15 s with a subscription. Frames in the web version | [For the first 10 s](https://support.google.com/flow/answer/16526234?hl=en), 1 credit/s at 360p or 3 at 720p, then 2 or 6 for each extra second |
+| [Seedance 2.5 Flash through Runway](https://docs.dev.runwayml.com/assets/inputs/) | Up to 10 images, 5 videos, 5 audio files. 4–30 s, 720×1280 available | [API](https://docs.dev.runwayml.com/guides/pricing/), $0.20/s at 720p plus $0.10/s of input video, photos at no extra charge |
 
-Для Ingredients у Flow не вдалося підтвердити точну кількість вкладень в обох моделях. [Google Cloud для Veo 3.1](https://docs.cloud.google.com/gemini/platform/models/video/generate-videos-from-references) описує 1–3 зображення суб’єкта, але це інша поверхня й модель. Цей ліміт у Flow не переношу. Перед витратами звірити режим, модель, число варіантів і ціну в самому Flow.
+The exact number of attachments for Ingredients in Flow could not be confirmed for either model. [Google Cloud for Veo 3.1](https://docs.cloud.google.com/gemini/platform/models/video/generate-videos-from-references) describes 1–3 subject images, but that is a different surface and model. I do not carry this limit over to Flow. Before spending, check the mode, model, number of variants and price in Flow itself.
 
-**Приклад бюджету.** Чотири плани по 6 секунд, по одному результату, без повторів. Veo Lite зі стартовим кадром — 40 кредитів або 20 на Ultra. Omni — 24 у 360p чи 72 у 720p. Seedance з картинками у 720p — $4.80. Якщо кожен план доведеться робити двічі, суми подвояться. Кредити Flow не мають єдиної ціни в доларах для всіх підписок.
+**Budget example.** Four shots of 6 seconds, one result each, no repeats. Veo Lite with a start frame costs 40 credits, or 20 on Ultra. Omni costs 24 at 360p or 72 at 720p. Seedance with images at 720p costs $4.80. If every shot has to be made twice, the sums double. Flow credits have no single dollar price for all subscriptions.
 
-## 5. Де зберігати результат
+## 5. Where to keep the result
 
-- У Git зберігати текст, налаштування, точні промпти, відмітки погодження та невеликі прев’ю. В оригіналів і кліпів на приватному диску має бути резервна копія. Посилання на генерацію в кабінеті може перестати працювати.
-- У межах папки конкретного ролика використовувати media/s03-start-v02.png і media/s03-take-03.mp4. Окремо зазначати, яка версія погоджена. Ніколи не вважати останню автоматично найкращою.
-- Git LFS потрібен, коли оригінали треба відновлювати разом із конкретним комітом на іншій машині. [GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs) наводить для Free та Pro по 10 GiB сховища і трафіку. Кожна нова версія бінарного файлу додає весь свій розмір.
-- Повторно використовувати нейтральний дощ, фон або крупний план механізму, якщо збігаються стиль, світло, ракурс, напрям руху та дозволи. В інших випадках брати рецепт. Залишати успішний кліп як доказ, а для показових помилок — короткий приклад або стоп-кадр. Шукати за тегами через git grep -in rain або git grep -in pump-01.
+- Keep text, settings, exact prompts, approval marks and small previews in Git. Originals and clips on a private disk need a backup. A link to a generation in an account may stop working.
+- Inside a video's folder use media/s03-start-v02.png and media/s03-take-03.mp4. Record separately which version is approved. Never assume the latest is the best.
+- Git LFS is needed when originals must be restored with a specific commit on another machine. [GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs) lists 10 GiB of storage and bandwidth each for Free and Pro. Every new version of a binary file adds its full size.
+- Reuse neutral rain, a background or a close shot of a mechanism if the style, light, angle, direction of movement and permissions match. Otherwise take the recipe. Keep a successful clip as evidence, and a short example or still for telling failures. Search by tags with git grep -in rain or git grep -in pump-01.
 
-## 6. Порядок впровадження
+## 6. Order of adoption
 
-**1–5 роликів.** Одна папка на ролик, одна точка входу, шість інструкцій, стилі окремо. За автоматичні перевірки відповідає Python. Агент перевіряє факти й видимі деталі. Людина погоджує паспорт, історію, кадри, запускає Flow і монтує. Приклади — [героїня](../library/characters/olena.md), [предмет](../library/objects/cup-01.md), [рецепт](../library/motion/rain.md). Дерево й команди у [технічній довідці](technical.md).
+**Videos 1–5.** One folder per video, one entry point, six instructions, styles kept separately. Python handles automatic checks. The agent checks facts and visible details. A person approves the passport, story and frames, runs Flow and edits. Examples are [a heroine](../library/characters/olena.md), [an object](../library/objects/cup-01.md) and [a recipe](../library/motion/rain.md). The tree and commands are in [the technical reference](technical.md).
 
-**Після 5.** Порахувати час на погоджений план, частку прийнятих за 1–2 спроби, кредити на секунду фінального монтажу і помилки фактів. Переносити в бібліотеку те, що знадобилось удруге. Якщо багато часу йде на перенесення файлів, додати імпорт, прев’ю і перевірку розмірів. Якщо вузьке місце — невдала геометрія, покращувати контроль першого кадру.
+**After 5.** Count the time per approved shot, the share accepted in 1–2 attempts, credits per second of the final edit and factual errors. Move into the library what was needed twice. If moving files takes much time, add import, previews and size checks. If the bottleneck is failed geometry, improve control of the first frame.
 
-**Після 20.** За потреби додати адаптер API з попереднім розрахунком ціни, обмеженням бюджету, журналом ID завдань і захистом від повторних оплат. MCP виправданий, коли той самий пошук чи запуск потрібен кільком клієнтам. Спочатку перевірити, що API пропонує потрібну модель і режим та має прийнятний окремий тариф. Якщо облік займає довше за повторне використання, прибрати невживані поля й залишити прості файли.
+**After 20.** If needed add an API adapter with a price estimate in advance, a budget limit, a log of task IDs and protection from double payment. MCP is justified when several clients need the same search or launch. First check that the API offers the needed model and mode at an acceptable separate price. If bookkeeping takes longer than reuse saves, remove unused fields and keep plain files.
 
-**Як перевіряти зміни.** Зафіксувати три задачі — дощ біля вікна (D), важіль на осі (B), одна героїня з чашкою у двох ракурсах. Порівняти v21 і модульний варіант на однаковій моделі, з однаковими референсами й бюджетом. Чергувати порядок, оцінювати без назв варіантів. Спершу перевірити пропуски правил у тексті, далі за потреби зробити по дві спроби. Якщо змінився і стиль, і модель, ефект одного правила не визначити. П’ять роликів дають орієнтир, статистичної гарантії немає. Одна зміна правила — один коміт з результатом у журналі. Для відкату використовувати git revert.
+**How to test changes.** Fix three tasks: rain by a window (D), a lever on an axis (B) and one heroine with a cup from two angles. Compare v21 and the modular version on the same model with the same references and budget. Alternate the order and judge without the names of the variants. First check for missed rules in the text, then make two attempts each if needed. If both the style and the model changed, the effect of one rule cannot be determined. Five videos give a direction, not a statistical guarantee. One rule change is one commit with its result in the log. To roll back use git revert.

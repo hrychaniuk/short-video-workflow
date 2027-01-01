@@ -1,109 +1,109 @@
-# Журнал
+# Changelog
 
-## Таблиця елементів плану
+## Element table for the plan
 
-- Перед «+» для кожного плану видно, що рухається, куди, який ризик і яка страховка. Та сама таблиця є біля готового кадру.
-- Ризик визначає код за типом руху. Для високого потрібні страховка й запасний варіант.
-- Рух без напрямку не проходить. Напрямок із таблиці має бути і в описі руху, з якого складається промпт для Flow.
-- Для складних об’єктів указано, у яких вони планах, які сторони потрібні й чому.
-- У старих серіях таблиця необов’язкова й не скидає погоджень.
-- Кліпи пакуються для Flow без повторної перевірки картинок, які вже прийняв автор.
+- Before approval every shot shows what moves, which way, the risk and the safeguard. The same table appears beside the finished frame.
+- The code sets the risk from the type of movement. High risk needs a safeguard and a fallback.
+- Movement without a direction does not pass. The direction in the table must also be in the motion description that becomes the Flow prompt.
+- Complex objects list the shots they appear in, the sides they need and why.
+- In older episodes the table is optional and reopens no approvals.
+- Clips are packed for Flow without rechecking images the author already accepted.
 
-## Картинки приймає автор
+## The author judges images
 
-- Типово чат не перевіряє картинки сам: намалював, показав і чекає на рішення автора. Так ліміт іде на малювання. Перевірити кадр можна на прохання автора.
-- Після відмови картинка малюється заново з початкових зразків за тим самим промптом. Запит, що малює поверх попередньої версії, не запускається.
-- Відмова автора сама дозволяє нову спробу. Ліміт спроб діє лише на правки, які агент починає сам.
-- Колір і темрява кадру мають триматися ескізу. Слова, що підсилюють світло чи колір, до запиту не додаються.
-- Факти, сюжет, розкадровка, титри й промпти перевіряються, як і раніше.
+- By default the chat does not inspect images. It draws, shows the result and waits for the author, so the limit goes to drawing. A frame is checked when the author asks.
+- After a rejection the image is drawn again from the original references with the same prompt. A request that draws over an earlier version does not run.
+- The author's rejection itself permits a new attempt. The attempt limit applies only to corrections the agent starts on its own.
+- Frame color and darkness must stay close to the sketch. Words that strengthen light or color are not added to the request.
+- Facts, story, board, captions and prompts are checked as before.
 
-## Зупинка за лімітом
+## Stop at the usage reserve
 
-- Коли лишається 20% денного або п’ятигодинного ліміту, нова генерація не запускається, а чат зберігає зроблене й зупиняється до оновлення.
-- Після кожної відповіді вистачає однієї дешевої перевірки. Без даних про ліміт чат прямо про це скаже.
-- «Продовжуй ID» вистачає в будь-якому чаті. Агент сам читає нотатки, зберігає файли й записує витрати.
+- When 20% of the daily or five-hour limit is left, no new generation starts. The chat saves its work and stops until the reset.
+- One cheap check after each reply is enough. Without limit data the chat says so.
+- "Continue ID" is enough in any chat. The agent reads the notes, saves files and records usage itself.
 
-## Вигляд субтитрів задає тема
+## The theme sets the caption look
 
-- Кожна тема має кілька виглядів титрів: для заголовка, пояснення, короткого факту та спокійного моменту. Вигляд задає шрифт, рамку, колір і акцент.
-- Агент обирає вигляд і підказує місце. Код ставить титр у безпечній зоні й відсуває його від важливих предметів, позначених під час перевірки кадру.
-- Головне слово стоїть окремим великим рядком. Рамки мають папір, нерівний край і тверду тінь у стилі теми.
-- Титри автор уперше бачить у чернетці, а не на ескізі.
-- Рядки діляться за змістом. Нечитабельний контраст зупиняє роботу. Старі епізоди лишаються зі своєю плашкою.
+- Each theme has several caption looks: for a title, an explanation, a short fact and a quiet moment. A look sets the font, frame, color and accent.
+- The agent picks a look and hints at the place. The code puts the caption in the safe area and moves it away from important objects marked during the frame check.
+- The key word stands in its own large row. Frames have paper, a rough edge and a hard shadow in the style of the theme.
+- The author first sees captions in the draft, not on the sketch.
+- Lines break by meaning. Unreadable contrast stops the work. Older episodes keep their panel.
 
-## Погоджений ескіз як орієнтир
+## Approved sketch as a guide
 
-- Ескіз одразу показує всі сцени ролика. Без панелі або з порожньою панеллю код його не приймає.
-- Генератор бачить панель ескізу свого плану. З неї беруться масштаб, кадрування, світло й енергія, а малюнок створюється заново.
-- Кадр, що втратив енергію ескізу або скопіював його разом зі стрілками, відхиляється. Автор бачить поруч референс, панель і новий кадр.
-- Погоджений ескіз можна залишити після зміни плану словами автора. Цілий аркуш і панелі інших планів у запитах і далі заборонені.
+- The sketch shows every scene of the video at once. The code refuses it if a panel is missing or empty.
+- The generator sees the sketch panel of its own shot. Scale, crop, light and energy come from it, while the art is drawn anew.
+- A frame that lost the energy of the sketch or copied it with its arrows is rejected. The author sees the reference, panel and new frame side by side.
+- An approved sketch can be kept after a plan change with the author's words. Whole sheets and panels of other shots remain forbidden in requests.
 
-## Ескіз, місце для дії та єдиний вигляд
+## Sketch, room for the action and one look
 
-- Перед погодженням розкадровки агент малює аркуш з ескізами всіх планів. Аркуш прив’язаний до плану. Після зміни потрібні новий ескіз і новий «+».
-- Кожен план має ракурс і крупність. Більше двох однакових поєднань підряд зупиняють розкадровку. Спрощення камери чи дії показується автору разом із причиною.
-- Для рухомих предметів план називає кінцеве місце. Код відхиляє кадр, де предмету бракує місця або він перекриє персонажа.
-- `new --reference` робить картинку автора зразком вигляду. Кадри інших планів та ескізи в запитах заборонені. Відхилення кольору понад Delta E 8 від першої схваленої картинки блокує кадр.
-- Рецензія плану діє лише для того плану, який перевіряли, і посилається на його поля.
-- Типовий режим — Guided. Раніше створені епізоди працюють за своїми правилами.
+- Before board approval the agent draws a sheet with sketches of every shot. The sheet is bound to the plan. After a change a new sketch and a new "+" are needed.
+- Every shot has an angle and a framing. More than two identical combinations in a row stop the board. A simplified camera move or action is shown to the author with its reason.
+- For moving items the plan names the final place. The code rejects a frame where an item lacks room or would cover a character.
+- `new --reference` makes the author's picture the model for the look. Frames of other shots and sketches are forbidden in requests. A color difference above Delta E 8 from the first approved image blocks the frame.
+- A plan review is valid only for the plan it checked and cites its fields.
+- The default mode is Guided. Episodes created earlier keep their own rules.
 
 ## Schema 2 · Remotion
 
-- Заморожена конфігурація епізоду, перевірка титрів і формату. Старі епізоди захищені від автоматичної міграції.
-- Наступний крок визначається з файлів. Окремі рішення для сюжету, планів, кадрів, кліпів та експорту. Типовий режим Assisted.
-- Замість ручного поля етапу та спільного відбитка планів діють next, accept і reject. Погоджений кадр зберігається після зміни титру.
-- Remotion збирає локальну чернетку й фінал. ZIP використовується для відсутніх кліпів. Додано прозорі шари, накладки, повторне використання кліпів і перевірку звуку.
+- Frozen episode configuration, caption and format checks. Older episodes are protected from automatic migration.
+- The next step is derived from files. Separate decisions for the story, shots, frames, clips and exports. The default mode is Assisted.
+- next, accept and reject replace the manual stage field and the shared plan fingerprint. An approved frame survives a caption change.
+- Remotion assembles the local draft and final. The ZIP is used for missing clips. Added transparent layers, overlays, clip reuse and audio checks.
 
-## 0.5.2 · Виправлення без повторного дозволу
+## 0.5.2 · Corrections without another permission
 
-- Відхилення еталона або кадру під час генерації запускає цільову правку в усіх режимах. Запитання про можливу помилку запускає лише перевірку.
-- Журнал спроб обмежує автоматичні виправлення двома на початковий варіант. Режим Guided залишає автору остаточне творче рішення.
+- Rejecting a master or frame during generation starts a targeted correction in every mode. A question about a possible error starts only a check.
+- The attempt log limits automatic corrections to two per original. Guided mode leaves the final creative decision to the author.
 
-## 0.5.1 · Перевірка версії
+## 0.5.1 · Version check
 
-- На початку й після відновлення роботи агент перевіряє актуальність гілки main. Якщо можна безпечно оновити чисту копію, він оновлює її та перечитує правила. Якщо немає мережі або оновленню заважають локальні зміни, агент повідомляє про це.
+- At the start and after resuming, the agent checks whether main is current. If a clean copy can be updated safely, it updates it and rereads the rules. If there is no network or local changes prevent the update, the agent says so.
 
-## 0.5 · Типографіка
+## 0.5 · Typography
 
-- До п’яти тем додано шрифти з українськими літерами й параметри титрів. Нові епізоди зберігають копію обраного шрифту. Архіви з титрами містять шрифт, ліцензію та налаштування для монтажу.
+- Five themes gained fonts with Ukrainian letters and caption settings. New episodes keep a copy of the chosen font. Archives with captions contain the font, its license and editing settings.
 
-## 0.4 · Еталони перед сценами
+## 0.4 · Masters before scenes
 
-- Перед генерацією сцен агент збирає потрібні ракурси й звіряє компоненти. Для будь-якого складного об’єкта, навіть в одній сцені, перевіряються початковий вигляд, проміжні відкриття поверхонь і фінальний вигляд незалежно від руху камери. Видимі частини перевіряються окремо.
-- На погодження агент надсилає одне коротке запитання, показує обсяг генерації й те, що залишиться незмінним.
+- Before generating scenes the agent collects the needed views and compares components. For any complex object, even in a single scene, the opening view, intermediate reveals and final view are checked regardless of camera movement. Visible parts are checked separately.
+- For approval the agent sends one short question, showing the scope of generation and what stays fixed.
 
-## 0.3 · Режисура, перевірка та облік
+## 0.3 · Direction, review and accounting
 
-- Додано три режими роботи, перевірку задуму перед малюванням і окреме рецензування з явним позначенням самоперевірки.
-- Вибір прив’язано до файлу й плану. Картки, ракурси, тривалість, зображення та рух перевіряються до експорту. Для старих епізодів потрібна повторна перевірка перед новим експортом.
-- Після кожної генерації агент показує доступні зміни лімітів облікового запису. Виміряні токени обліковуються окремо. Матеріали роликів і журнал залишаються локально.
+- Added three working modes, a review of the idea before drawing and separate reviewing with explicit labeling of self-review.
+- A choice is bound to a file and plan. Cards, views, duration, image and motion are checked before export. Older episodes need a new check before a new export.
+- After each generation the agent shows available changes in the account limits. Measured tokens are recorded separately. Video materials and the log stay local.
 
-## Попередні зміни
+## Earlier changes
 
-- Для архітектурних сцен додано чотири локальні скіли від Gridline, Gaia Computer Technologies і Constructelligence. На кожному етапі агент отримує відповідні уривки. Для експорту потрібні посилання на зразок, звірка геометрії, оцінка зображення та позитивний висновок для кожного архітектурного кадру.
+- Added four local skills for architectural scenes from Gridline, Gaia Computer Technologies and Constructelligence. The agent receives the relevant excerpts at each stage. Export requires links to the sample, a geometry comparison, an image assessment and a positive verdict for every architectural frame.
 
-- Спільні перевірки ракурсів і послідовності кадрів діють для всіх тем. Архітектурні правила винесено у workflow/topics/architecture, щоб вони не впливали на інші сюжети.
-- Тему можна призначити ролику або окремому плану. Тести перевіряють розділення тем, сумісність зі старими епізодами й повторний огляд після зміни теми. Візуальну точність згенерованих кадрів оцінює агент.
+- Shared checks of views and frame sequence apply to every topic. Architectural rules moved to workflow/topics/architecture so they do not affect other subjects.
+- A topic can be set for the video or a single shot. Tests check topic separation, compatibility with older episodes and a repeated review after a topic change. The agent judges the visual accuracy of generated frames.
 
 ## 0.2.1 · 2026-12-26
 
-- Англійські інструкції, шаблони, технічні повідомлення і картки бібліотеки. Українською залишаються спілкування та титри.
-- Додано англомовну версію README зі схемою. Оригінал v21 і дослідження збережено.
-- Додано тест розділення мов у запитах, оригінальному задумі та фінальному комплекті.
+- English instructions, templates, technical messages and library cards. Conversation and captions stay in Ukrainian.
+- Added an English README with a diagram. The original v21 and the research are kept.
+- Added a test of language separation in requests, the original idea and the final package.
 
 ## 0.2 · 2026-12-26
 
-- Чат веде від порожнього запиту, теми, фото або готового сюжету. Для звичайного ролика орієнтир 24 с, для окремого кліпу 8 с.
-- У README є схема, приклад діалогу і передача кадрів. Команди винесено в [довідку](docs/technical.md).
-- Додано перевірку комплектності та локальний ZIP погоджених кадрів, руху й титрів.
-- [Окремий аналіз ніші](docs/chat-review.md). Перевірки коду не замінюють пробного виробництва.
+- The chat guides from an empty request, a topic, a photo or a finished story. The target is 24 s for a regular video and 8 s for a single clip.
+- The README has a diagram, a sample dialogue and the frame handoff. Commands moved to [the reference](docs/technical.md).
+- Added a completeness check and a local ZIP of approved frames, motion and captions.
+- [Separate analysis of the niche](docs/chat-review.md). Code checks do not replace trial production.
 
 ## 0.1 · 2026-12-26
 
-- Вихідна версія — BASE PROMPT v21. Збережено шість кроків, команди, карту A–D та цикл погодження.
-- Окремі стилі, стан ролика, формування запитів, перевірка планів, зразки бібліотеки.
-- Перевірено локальними тестами. Ефект на витрати й кількість вдалих генерацій поки невідомий.
+- The starting version is BASE PROMPT v21. Six steps, the commands, the A–D map and the approval cycle are kept.
+- Separate styles, video state, request building, plan checks and library samples.
+- Checked with local tests. The effect on cost and the share of successful generations is not yet known.
 
-## Шаблон наступної перевірки
+## Template for the next check
 
-Дата і коміт · одне змінене правило · що має покращитись · модель і режим · референси · результат до і після на трьох сценах · ціна · залишити чи відкотити.
+Date and commit · one changed rule · what should improve · model and mode · references · result before and after on three scenes · price · keep or roll back.
