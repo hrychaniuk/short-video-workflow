@@ -72,11 +72,14 @@ class Living(unittest.TestCase):
         board.validate([calm, second], dict(self.state, genre="mood"))
         board.validate([calm, second], dict(self.state, rules=4))
 
-    def test_motion_level_counts_events_and_the_camera(self):
+    def test_motion_level_counts_what_happens_and_never_the_camera(self):
         calm = dict(self.shot, events=[])
         two = dict(self.shot, events=[*self.shot["events"], dict(item="Пара", was="пари немає", becomes="пара над баком")])
-        self.assertEqual([elements.motion(s) for s in (calm, self.shot, two, self.orbit(10, "visible-only"))],
-                         ["low", "medium", "high", "high"])
+        same = dict(self.shot, events=[*self.shot["events"],
+                                       dict(self.shot["events"][0], was="бак повний до краю", becomes="вода ллється через край")])
+        # One thing changing stays medium under any camera move, and twice the same thing is still one thing.
+        self.assertEqual([elements.motion(s) for s in (calm, self.shot, two, self.orbit(10, "visible-only"), same)],
+                         ["low", "medium", "high", "medium", "medium"])
         self.assertEqual([elements.MOTION_UK[k] for k in ("low", "medium", "high")],
                          ["🔴 мало", "🟡 помірно", "🟢 багато"])
         self.assertEqual(elements.staging(self.shot), dict(start=["Підлога", "Вода в баку"], later=["Пара"]))

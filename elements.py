@@ -176,10 +176,12 @@ def check_events(shot):
 
 
 def motion(shot):
-    """How much happens: no event is low, one event is medium, two events or an event with a moving camera is high."""
-    count = len(shot.get("events", []))
-    camera = shot.get("move", {}).get("kind", "locked") != "locked"
-    return "low" if not count else "high" if count > 1 or camera else "medium"
+    """How much happens in the picture: no event is low, one thing changing is medium, two or more things are high.
+
+    The camera never raises the level. A push-in over one car driving off is still one thing happening.
+    """
+    things = {plain(event["item"]) for event in shot.get("events", [])}
+    return "low" if not things else "high" if len(things) > 1 else "medium"
 
 
 def staging(shot):

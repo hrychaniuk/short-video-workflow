@@ -243,11 +243,32 @@ KINDS_UK = {"photo": "фото", "drawing": "малюнок", "painting": "жи�
             "collage": "колаж"}
 
 
+# What a picture of each kind is made of. The request opens with it, so photographs give a photograph.
+MEDIUMS = {
+    "photo": ("a photograph", "Real materials, real proportions and real-world detail, with the lens, the light "
+              "and the grain of the references. Nothing drawn, painted, simplified, smoothed or toy-like."),
+    "render": ("a realistic 3D render", "Real materials and proportions with the clean light of the references. "
+               "Nothing hand-drawn, flat or toy-like."),
+    "drawing": ("a drawing", "The line, the shapes and the flat color of the references. Nothing photographic."),
+    "painting": ("a painting", "The brushwork, the shapes and the color of the references. Nothing photographic."),
+    "collage": ("a collage", "The cut shapes, the layers and the textures of the references."),
+}
+REAL = ("photo", "render")
+
+
+def medium(style, state):
+    """What the pictures of the video are made as: the author's choice, else the kind most references have."""
+    if style.get("medium"):
+        return style["medium"]
+    kinds = [style["taken"][row["path"]]["kind"] for row in state.get("references", [])]
+    return max(kinds, key=lambda kind: (kinds.count(kind), -kinds.index(kind))) if kinds else None
+
+
 def look_hash(folder, state):
     """The look as the author approved it: the description and the pictures it was read from."""
     style = read_json(folder, "style.json")
-    fields = ("image", "day", "night", "video", "taken", "shared", "spirit", "look_uk")
-    return fingerprint({key: style.get(key) for key in fields}, state.get("references", []))
+    fields = ("image", "day", "night", "video", "taken", "shared", "spirit", "look_uk", "medium")
+    return fingerprint({key: style[key] for key in fields if key in style}, state.get("references", []))
 
 
 def look_card(folder, state):
@@ -255,7 +276,7 @@ def look_card(folder, state):
     style = read_json(folder, "style.json")
     rows = [dict(path=row["path"], kind=KINDS_UK[style["taken"][row["path"]]["kind"]],
                  takes=style["taken"][row["path"]]["uk"]) for row in state["references"]]
-    return dict(references=rows, summary=style["look_uk"])
+    return dict(references=rows, summary=style["look_uk"], medium=KINDS_UK[medium(style, state)])
 
 
 def look_approved(folder, state):
@@ -272,15 +293,23 @@ def sketch_request(folder, shots, state, sheet):
              f"bottom. Every panel has the {settings.ratio(state['config'])} proportions of the final frame and a "
              "thin border."]
     described = " ".join(full(style[name]) for name in ("image", "spirit") if style.get(name))
-    if state.get("references"):
-        lines.append("LOOK: The attached reference images are the only source of the look. Take from them the "
+    made = medium(style, state) if state.get("references") else None
+    if made:
+        lines.append(f"LOOK: Every panel is {MEDIUMS[made][0]}, like the attached references. {MEDIUMS[made][1]} "
+                     "The attached reference images are the only source of the look. Take from them the "
                      "palette, the way color is laid, the shapes, the line, the texture and the amount of detail. "
                      "All of them share: " + "; ".join(qa.clause(line) for line in style["shared"]) + ". " +
-                     described + " Never copy their subjects, lettering, logos or brand marks.")
+                     described + " Never copy their lettering, logos or brand marks. The subjects come from the "
+                     "panels below.")
     else:
         lines.append("LOOK: " + described)
-    lines.append("Rough in form and true in look: simple shapes without fine detail, in the final palette and "
-                 "rendering. No picture is more detailed or more realistic than the references.")
+    if made in REAL:
+        # A photograph cannot be rough: asking for simple shapes turns it into a cartoon.
+        lines.append("A sketch only in finish: quick, yet with the full realism of the references. Real objects "
+                     "keep their real construction and detail. No picture is less realistic than the references.")
+    else:
+        lines.append("Rough in form and true in look: simple shapes without fine detail, in the final palette and "
+                     "rendering. No picture is more detailed or more realistic than the references.")
     lines.append("PANELS:")
     for number, name in enumerate(sheet["shots"], 1):
         shot = by_id[name]
@@ -358,10 +387,15 @@ def check_look(root, folder, state):
             shared = style.get("shared")
             require(isinstance(shared, list) and len(shared) >= 3 and all(qa.english(line) for line in shared)
                     and len({elements.plain(line) for line in shared}) == len(shared),
-                    "List in style.json shared at least three visible traits that every reference shows, in English: "
-                    "how color is laid, how shapes are drawn, how much detail, how the frame is composed. "
+                    "List in style.json shared at least three visible traits that every reference shows, in English. "
+                    "Traits of the picture itself, not of its subject: how it is made (lens, grain, brush, line), "
+                    "how color is laid, how much detail, how the frame is composed. "
                     "They lead every request. Words about the look in the brief only choose among what the "
                     "references show and never add a look that none of them has")
+        if settings.look_first(state) and "medium" in style:
+            kinds = [note["kind"] for note in taken.values() if isinstance(note, dict)]
+            require(style["medium"] in kinds, "style.json medium is the kind of at least one reference: "
+                    + ", ".join(sorted(set(kinds))) + ". Omit it to take the kind most references have")
         require(qa.english(style.get("spirit")),
                 "Describe in style.json spirit, in English, the common mood of all the references: "
                 "what the pictures feel like and what they never do")
@@ -430,7 +464,7 @@ def media_hash(folder, shot, state, cards, key):
     own = panel(folder, shot, state)
     drawn = [shot.get("fixes"), style.get("spirit")] if settings.living(state) else []
     if settings.look_first(state):
-        drawn.append(style.get("shared"))
+        drawn += [style.get("shared"), style.get("medium")]
     return fingerprint({k: shot.get(k) for k in fields}, view, paths, refs, cards.get("@style"),
                        style["image"], style[shot["light"]], state["config"]["output"], state["topic"], end,
                        *([file_hash(folder, own)] if own else []), *drawn)
@@ -586,8 +620,10 @@ def frame_request(folder, shot, state, identity, own, key):
                      "height and two thirds of its width, free of the subject, of what moves and of fine detail. "
                      "A caption sits there.")
     shared = style.get("shared") if settings.look_first(state) else None
-    lines.append("LOOK: " + ("Every picture of this video shares: " + "; ".join(map(qa.clause, shared)) + ". "
-                             if shared else "")
+    made = medium(style, state) if shared else None
+    lines.append("LOOK: " + (f"{MEDIUMS[made][0].capitalize()}. {MEDIUMS[made][1]} " if made else "")
+                 + ("Every picture of this video shares: " + "; ".join(map(qa.clause, shared)) + ". "
+                    if shared else "")
                  + " ".join(full(style[name]) for name in ("image", shot["light"], "spirit") if style.get(name)))
     lines.append(CLEAN)
     return "\n".join(lines)
@@ -1427,7 +1463,8 @@ def status(task):
         lines.extend(["Стиль за референсами", ""])
         lines.extend(f"- {row['path']} · {row['kind']} · {' '.join(row['takes'].split())}"
                      for row in task["look"]["references"])
-        lines.extend(["", "Разом · " + " ".join(task["look"]["summary"].split()), "",
+        lines.extend(["", "Малюємо як · " + task["look"]["medium"],
+                      "Разом · " + " ".join(task["look"]["summary"].split()), "",
                       "Чи це той стиль? До вашого «так» нічого не малюється.", ""])
     if task["action"] in ("write_board", "write_style", "make_sketch", "keep_sketch", "save_request",
                           "ask_reference", "limit_reached"):

@@ -719,6 +719,8 @@ class Gates(unittest.TestCase):
         self.assertIn("- media/anchor.png · малюнок · Пласкі червоні й кремові плями з тонким чорним контуром.", text)
         self.assertIn("- media/reference-02.png · фото · Глибоке синє небо, один червоний об’єкт, зерно плівки.", text)
         self.assertIn("Разом · Плакатна графіка: великі пласкі плями кольору, багато порожнього простору.", text)
+        # The first reference is a drawing and the second a photograph: the first one sets what is drawn.
+        self.assertIn("Малюємо як · малюнок", text)
         flow.save(self.folder / "shots.json", self.shots)
         support.write_creative(self.folder, self.shots)
         support.draw_sketch(self.folder, self.shots)
@@ -731,7 +733,8 @@ class Gates(unittest.TestCase):
         task = self.task()
         self.assertEqual((task["action"], task["attach"]), ("make_sketch", files))
         sheet = task["sheets"][0]
-        self.assertIn("LOOK: The attached reference images are the only source of the look.", sheet["prompt"])
+        self.assertIn("LOOK: Every panel is a drawing, like the attached references.", sheet["prompt"])
+        self.assertIn("The attached reference images are the only source of the look.", sheet["prompt"])
         self.assertIn("All of them share: Large flat fields of one saturated color; Wide empty space around one "
                       "subject; Two or three colors in a picture.", sheet["prompt"])
         self.assertIn("No picture is more detailed or more realistic than the references.", sheet["prompt"])
@@ -754,15 +757,25 @@ class Gates(unittest.TestCase):
         self.decide("board")
         packet = flow.prepare(short.ROOT, self.folder, self.shots, self.state, "s01-start")
         self.assertEqual(packet["attach"], [self.own()])
-        self.assertIn("LOOK: Every picture of this video shares: Large flat fields of one saturated color; ",
+        self.assertIn("LOOK: A drawing. The line, the shapes and the flat color of the references. Nothing "
+                      "photographic. Every picture of this video shares: Large flat fields of one saturated color; ",
                       packet["prompt"])
         # A remark about the look changes the description, the author approves it again and the sheet is redrawn.
-        self.describe(shared=[*shared, "No background detail"])
-        self.assertEqual(self.task()["action"], "accept_look")
+        # Photographs give a photograph: the request never asks for simple shapes then.
+        self.describe(medium="painting")
+        self.assertIn("medium is the kind of at least one reference: drawing, photo", self.task()["why"])
+        self.describe(medium="photo")
+        task = self.task()
+        self.assertEqual(task["action"], "accept_look")
+        self.assertIn("Малюємо як · фото", flow.status(task))
         self.decide("look")
         task = self.task()
         self.assertEqual(task["action"], "make_sketch")
         self.assertIn("the look changed", task["why"])
+        prompt = task["sheets"][0]["prompt"]
+        self.assertIn("LOOK: Every panel is a photograph, like the attached references. Real materials,", prompt)
+        self.assertIn("A sketch only in finish: quick, yet with the full realism of the references.", prompt)
+        self.assertNotIn("simple shapes", prompt)
         with self.assertRaisesRegex(ValueError, "Nothing to keep"):
             flow.record_sketch(short.ROOT, self.folder, self.shots, self.state, "")
 

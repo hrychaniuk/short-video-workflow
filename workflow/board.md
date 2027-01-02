@@ -27,7 +27,8 @@ With the author's references (`new --reference FILE [FILE ...]`), next returns w
 The references lead the look and the brief only adds to it. Describe what is visible in the pictures, not what the brief calls the style. From rules 6:
 
 - taken holds an object per file: kind (photo, drawing, painting, render or collage), takes in English (palette, how color is laid, shapes, line, texture, amount of detail, composition) and uk, one Ukrainian line for the author.
-- shared lists at least three visible traits that every reference shows, in English. They open the look of the sketch request and of every frame request. image, spirit and look_uk are written from taken and shared.
+- The kind decides what is drawn. The sketch request and every frame request open with it: photographs give a photograph with real detail, drawings a drawing. The kind most references have applies, the first reference on a tie. Set medium in style.json only when the author chooses another kind that a reference has. For photographs and renders the sketch is quick but never simplified.
+- shared lists at least three visible traits that every reference shows, in English. They are traits of the picture, not of its subject: how it is made (lens, grain, brush, line), how color is laid, how much detail, how the frame is composed. They open the look of the sketch request and of every frame request. image, spirit and look_uk are written from taken and shared.
 - Words about the look in the brief, such as "realistic" or "unrealistic", only choose among what the references show. They never add a look that none of the pictures has. When the brief and the pictures disagree, the pictures win and you say so to the author.
 - next then returns accept_look. Show every reference with its kind and Ukrainian line and the summary, exactly as status prints them, ask whether this is the look and stop. Nothing is drawn before the yes. Record it with `accept ID look`. Any later change of these fields asks again.
 - A remark of the author about the look of a sketch or a frame goes into style.json, never into a request. After the new yes the sheet is drawn again from the references, because a sheet carries the look it was drawn with.
@@ -46,7 +47,7 @@ Every original clip needs an event: a thing that ends the shot in another state 
 
 Write events as a list of `{"item", "was", "becomes"}` in Ukrainian for the author. item is the name of a moving element from elements. was and becomes are the two states, and they differ. A shot that must stay quiet has no events and says why in calm, in Ukrainian. At most one clip of an episode may be calm, except in the mood genre.
 
-The code shows the author how much happens in each shot: red 🔴 for no event, yellow 🟡 for one event under a fixed camera, green 🟢 for two events or an event with a moving camera. Aim for green and yellow. Plan the event first, then the camera in workflow/motion.md.
+The code shows the author how much happens in each shot: red 🔴 for no event, yellow 🟡 for one thing that changes, green 🟢 for two or more different things that change. The camera never raises the level: a push-in over one car driving off stays yellow. Aim for green and yellow, and when most shots are yellow add a second thing that happens instead of a camera move. Plan the event first, then the camera in workflow/motion.md.
 
 ## Room for the action
 

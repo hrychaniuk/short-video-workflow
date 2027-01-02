@@ -1,5 +1,14 @@
 # Changelog
 
+## The motion mark counts what happens, not the camera
+
+- 🟢 now needs two or more different things that change in the shot. One thing changing is 🟡 whatever the camera does. Before, one event with any camera move, even a push-in, was already marked 🟢.
+
+## Photo references give photographs
+
+- The sketch request asked for simple shapes without fine detail whatever the references were, so photographs came back as a simplified render. The request now opens with what the references are, a photograph, a render, a drawing, a painting or a collage, and for photographs and renders it asks for a quick picture with their full realism.
+- Frame requests open with the same kind. The look summary the author approves shows it.
+
 ## Captions sit on the calm part of the picture
 
 - Until now a caption stood at the place written in the plan, whatever the picture showed, so it often covered the subject. Now the code measures every generated image right after the generation and keeps a map of where it is busy.
