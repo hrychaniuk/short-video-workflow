@@ -59,14 +59,20 @@ def new(folder, idea, style=None, video_style=None, topic=None, mode=None, model
     look.update(video=motion["video"], video_style=motion["id"])
     for key in ("image", "day", "night", "video"):
         require(look[key].strip(), f"Empty style field {key}")
-    if reference is not None:
+    pictures = [] if reference is None else list(reference) if isinstance(reference, (list, tuple)) else [reference]
+    copies = []
+    if pictures:
         require(video_style is None, "Choose --reference or --video-style. The reference sets the whole look")
-        require(reference.is_file() and reference.suffix.lower() in qa.FORMATS,
-                "Expected a PNG, JPEG or WEBP reference image")
-        qa.decode(reference, frame=False)
-        anchor = "media/anchor" + reference.suffix.lower()
-        # The profile only lends its caption typography. The agent describes the look from the reference.
-        look.update(id="reference", video_style="reference", anchor=anchor, image="", day="", night="", video="")
+        for number, picture in enumerate(pictures, 1):
+            require(picture.is_file() and picture.suffix.lower() in qa.FORMATS,
+                    "Expected a PNG, JPEG or WEBP reference image")
+            qa.decode(picture, frame=False)
+            name = "anchor" if number == 1 else f"reference-{number:02}"
+            copies.append((picture, f"media/{name}{picture.suffix.lower()}"))
+        anchor = copies[0][1]
+        # The profile only lends its caption typography. The agent describes the look from every reference.
+        look.update(id="reference", video_style="reference", anchor=anchor, image="", day="", night="", video="",
+                    taken={}, spirit="", look_uk="")
     typography.check_safe_area(look["typography"], config["safe_area"])
     assets = typography.check(ROOT / "styles/fonts" / slug(style), look["typography"])
     profile = load(ROOT / "models" / (slug(model) + ".json"))
@@ -75,9 +81,11 @@ def new(folder, idea, style=None, video_style=None, topic=None, mode=None, model
     for directory in ("media", "sketches", "prompts", "clips", "audio", "scenes"):
         (folder / directory).mkdir()
     source = {}
-    if reference is not None:
-        shutil.copyfile(reference, folder / anchor)
-        source = {"reference": dict(path=anchor, sha256=pipeline.file_hash(folder, anchor))}
+    if copies:
+        for picture, name in copies:
+            shutil.copyfile(picture, folder / name)
+        rows = [dict(path=name, sha256=pipeline.file_hash(folder, name)) for _, name in copies]
+        source = {"reference": rows[0], "references": rows}
     typography.freeze(folder, look["typography"], assets)
     save(folder / "style.json", look)
     save(folder / "state.json", dict(schema=config["schema"], rules=settings.RULES, image_review=image_review, config=config, origins=origins, **source,
@@ -322,7 +330,8 @@ def main():
         if cmd == "new":
             p.add_argument("idea")
             p.add_argument("--config", type=Path)
-            p.add_argument("--reference", type=Path, metavar="FILE")
+            p.add_argument("--reference", type=Path, metavar="FILE", nargs="+",
+                           help="The author's look references, read once at the start")
             p.add_argument("--style")
             p.add_argument("--video-style")
             p.add_argument("--topic", choices=topics.CHOICES)
@@ -340,7 +349,8 @@ def main():
         if cmd == "reject":
             p.add_argument("--reason", required=True)
         if cmd == "sketch":
-            p.add_argument("--keep", metavar="WORDS", help="Author's words for reusing an approved sheet")
+            p.add_argument("--keep", metavar="WORDS", nargs="?", const="",
+                           help="Reuse the approved sheet. Older episodes need the author's words")
         if cmd in ("accept", "approve"):
             p.add_argument("--by", choices=["agent", "user"], required=True)
             p.add_argument("--words", required=True)
@@ -371,7 +381,7 @@ def main():
         return
     if args.command == "usage":
         if args.phase == "before" and args.attempt:
-            pipeline.check_fresh(folder, args.attempt)
+            pipeline.check_before(ROOT, folder, state, args.attempt)
         raw = {} if args.phase == "summary" else json.load(sys.stdin)
         print(usage.track(folder, args.phase, args.attempt, raw, args.tokens, args.outcome, args.repair_of))
         return

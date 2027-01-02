@@ -23,6 +23,7 @@ KINDS = {
 ANGLES = ("front", "three-quarter", "side", "rear", "low", "high", "overhead")
 FRAMINGS = ("wide", "medium", "close", "detail")
 MAX_RUN = 2
+CALM_SHOTS = 1
 
 
 def view(shot, shots):
@@ -214,7 +215,8 @@ def check_shot(shot, state, previous, originals, face, folder=None):
     require(type(end_image) is bool and (not end_image or state["end_frame"]),
             "Unsupported end frame")
     require(qa.detail(shot["end"]), "Missing destination")
-    expected = qa.camera(shot, settings.motion_detail(state))
+    living = settings.living(state)
+    expected = qa.camera(shot, settings.motion_detail(state), living)
     require(shot["camera"] == expected, f"Inconsistent camera direction. Set camera to: {expected}")
     groups = shot["map"]
     require(set(groups) == set("ABCD") and all(isinstance(x, str) for x in groups.values()),
@@ -223,11 +225,50 @@ def check_shot(shot, state, previous, originals, face, folder=None):
     if groups["D"].strip() and end_image:
         require(qa.detail(shot.get("transient_plan")), "Explain transient handling at the end")
     if settings.motion_detail(state):
-        check_timing(shot)
+        check_timing(shot, living)
+    if living:
+        require(elements.ukrainian(shot["move"].get("why")),
+                "BASE_MOVE: say in move.why, in Ukrainian for the author, why this camera move is the base one "
+                "for this scene, or why the camera stands still here")
+        fixes = shot.get("fixes", [])
+        require(isinstance(fixes, list) and all(qa.english(line) for line in fixes),
+                "fixes is a list of English sentences: the author's remarks about the drawing of this shot")
     return length
 
 
-def check_timing(shot):
+# Words that say nothing about a particular shot.
+HOLLOW = set("""about action after again already also and are begin begins being both clip continue continues
+    does each every final first frame from further goes going happens have into its keep keeps last main more
+    moment motion move movement moves next now only over same scene second seconds shot start starts still than
+    that the their them then there these they thing things this through time until what when where which while
+    whole will with""".split())
+
+
+def words(text):
+    return set(re.findall(r"[a-z]{3,}", text.lower())) - HOLLOW
+
+
+def check_story(shot):
+    """Three steps that each name something from the plan, and an ending that is a picture, not a motion."""
+    beats = shot["beats"]
+    require(len(beats) >= 3, "Add beats: at least three steps, how the action starts, how it develops and its result")
+    plan = " ".join([*(shot["map"][key] for key in "BCD"), shot["camera"]])
+    known, seen = words(plan), set()
+    for beat in beats:
+        text = elements.plain(beat["text"])
+        require(words(text) & known,
+                f"EMPTY_BEAT \"{beat['text']}\": name a thing from the map and say what it does in that interval")
+        require(text not in seen, f"EMPTY_BEAT \"{beat['text']}\" is repeated. Each step says something new")
+        seen.add(text)
+    end = elements.plain(qa.clause(shot["end"]))
+    for key in "BCD":
+        motion = elements.plain(shot["map"][key])
+        require(not motion or (end not in motion and qa.clause(motion) not in end),
+                f"END_REPEATS_MOTION: end repeats map.{key}. Describe the final picture instead: "
+                "where each thing rests and what has changed")
+
+
+def check_timing(shot, living=False):
     """The generator gets the order of the action in seconds, what must stay the same and the final hold."""
     beats = shot.get("beats")
     require(isinstance(beats, list) and len(beats) >= 2 and all(isinstance(beat, dict) for beat in beats),
@@ -247,6 +288,8 @@ def check_timing(shot):
     hold = shot.get("hold")
     require(hold is None or (settings.number(hold) and 0 < hold < shot["seconds"]),
             "hold is the number of still seconds at the end of the clip")
+    if living:
+        check_story(shot)
 
 
 def validate(shots, state, folder=None):
@@ -276,10 +319,13 @@ def validate(shots, state, folder=None):
             count = check_shot(shot, state, previous, originals, face, folder)
             if strict:
                 check_direction(shot, originals, state)
+            living = settings.living(state)
             if elements.needed(shot) and (settings.element_tables(state) or "elements" in shot):
-                elements.check(shot, settings.element_tables(state))
+                elements.check(shot, settings.element_tables(state), living)
             if settings.element_tables(state):
-                elements.check_subjects(shot)
+                elements.check_subjects(shot, living)
+            if living and shot["kind"] == "clip" and "source" not in shot:
+                elements.check_events(shot)
             if settings.motion_detail(state) and shot["kind"] == "clip" and "source" not in shot:
                 require(elements.risk(shot) != "high" or shot.get("keep"),
                         "High risk: carry each safeguard into keep, in English, so that the generator receives it")
@@ -293,6 +339,19 @@ def validate(shots, state, folder=None):
     require(not problems, "\n".join(problems))
     if strict:
         check_variety(shots)
+    if settings.living(state) and state.get("genre") != "mood":
+        calm = [shot["id"] for shot in shots if shot["kind"] == "clip" and "source" not in shot
+                and not shot.get("events")]
+        marks = {}
+        for shot in shots:
+            for key, plan in (shot.get("views") or {}).items():
+                marks.setdefault(key, set()).add(isinstance(plan, dict) and plan.get("exact") is True)
+        mixed = sorted(key for key, found in marks.items() if len(found) > 1)
+        require(not mixed, f"EXACT_EVERYWHERE: {', '.join(mixed)} is exact in one shot and loose in another. "
+                "An object the author marked exact is exact in every shot that shows it")
+        require(len(calm) <= CALM_SHOTS,
+                f"NO_EVENT: {', '.join(calm)} have no event. At most {CALM_SHOTS} clip of an episode may stay calm. "
+                "Give the others an event")
     low, high = config["duration"]["block"]
     for key, count in blocks.items():
         require(low * fps <= count <= high * fps, f"{key}: block duration must be {low} to {high} s")

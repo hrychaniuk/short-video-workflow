@@ -14,11 +14,31 @@ import short
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def set_rules(folder, rules):
+    """An episode that started under an earlier set of rules."""
+    state = pipeline.read_json(folder, "state.json")
+    state["rules"] = rules
+    pipeline.save(folder / "state.json", state)
+
+
 def without_tables(folder):
     """Return the episode to the rules before element tables, which these suites cover."""
     state = pipeline.read_json(folder, "state.json")
     state["rules"] = 2
     pipeline.save(folder / "state.json", state)
+
+
+def retell(shot):
+    """Retell the shot after a test changed its action: three beats, one event and the reason for the camera."""
+    action = " ".join(shot["map"][key].strip() for key in "BCD" if shot["map"][key].strip())
+    last = shot["seconds"]
+    shot["beats"] = [dict({"from": a, "to": b}, text=f"{lead}: {action}")
+                     for lead, a, b in (("It sets off", 0, 1), ("It travels on", 1, last - 1), ("It arrives", last - 1, last))]
+    moving = [row["name"] for row in shot["elements"] if row["group"] in ("B", "C", "D")]
+    shot["events"] = [dict(item=moving[0], was="ще на початку шляху", becomes="уже в кінці шляху")]
+    shot.pop("calm", None)
+    shot["move"] = dict({"why": "Так дію видно найкраще."}, **shot["move"])
+    return shot
 
 
 def write_creative(folder, shots, **answers):
@@ -67,6 +87,9 @@ def save_request(folder, shot, key, state, cards, path, extra=()):
     if own:
         files.append(own)
         prompt += " " + pipeline.guide(own)
+    if settings.living(state):
+        identity = pipeline.continuity.frame_inputs(shot, cards.get("@masters", {}), key)["identity"]
+        prompt = pipeline.frame_request(folder, shot, state, identity, own, key)
     pipeline.save(folder / "prompts" / (Path(path).stem + ".json"), dict(prompt=prompt, attach=[*files, *extra]))
 
 

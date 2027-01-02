@@ -16,11 +16,13 @@ To resume, open the same local checkout and name the episode. The agent checks r
 | Assisted | Story, board, every image, draft and final |
 | Autonomous | Every image, actual blockers and actions requiring explicit permission |
 
-You judge every image. The agent shows it and waits, without spending usage on its own inspection. Ask for a check when you want one. A rejected image is drawn again from the original references with the same prompt, never over the old picture. Elsewhere, pointing out a defect requests a focused repair within the configured budget, and accepted elements stay intact. At the limit it continues independent work and returns with a specific alternative. Inspection-only requests never initiate drawing.
+You judge every image. The agent shows it and waits, without spending usage on its own inspection. Ask for a check when you want one. A rejected image is drawn again from the original references, never over the old picture. Your remark goes into the plan first, so it survives every later redraw. Elsewhere, pointing out a defect requests a focused repair within the configured budget, and accepted elements stay intact. At the limit it continues independent work and returns with a specific alternative. Inspection-only requests never initiate drawing.
 
 ## How shots become a video
 
-A reference image sets the look of the whole video. Before board approval the agent draws a sheet of rough sketches covering every shot. Every shot also gets a short table of its elements with direction, risk and safeguard. The code sets the risk from the type of movement. Any plan change needs a new approval, and a new sketch unless you keep the approved one. Each approved panel then guides the scale, light and energy of its clean frame without being copied. Each new image is shown beside the reference with the element table of its shot.
+Your reference images set the look of the whole video. The agent reads all of them once at the start, describes the shared style and mood, and never attaches them again after the storyboard sketch. Before board approval it draws a sheet of rough sketches covering every shot. Every shot also gets a short table of its elements with direction, risk and safeguard. The code sets the risk from the type of movement. Any plan change needs a new approval. The approved sketch stays while the plan shows the same shots, so a correction to one frame never redraws it. Each approved panel then guides the scale, light and energy of its clean frame without being copied. Each new image is shown beside its panel with the element table of its shot and the files that were attached.
+
+Every clip needs an event, something that ends the shot in another state than it began. Flowing water or rising steam alone does not pass. The storyboard marks how much happens in each shot, 🟢 a lot, 🟡 moderate or 🔴 little, names the event and the base camera move with its reason, and counts the start and end frames to draw.
 
 With the sketch the agent shows what each shot depicts, its angle, where moving items end, anything that was simplified and why, who makes it, and total shots and screen seconds per tool. With zero Flow clips, the warning comes first.
 
@@ -32,7 +34,7 @@ With the sketch the agent shows what each shot depicts, its angle, where moving 
 | Exact quantities, comparisons or internal structure | Remotion with a coded diagram or still illustration |
 | Captions, overlays, audio, editing and export | Remotion |
 
-Complex subjects keep their reference library of views and parts. Flow usually needs one complete starting image in context. Add an end image for a precise final position or a wide camera move. A camera move that brings something new into view needs proof: reference views of the subject, a drawn end image, or a line that tells you what Flow will invent beyond the frame edge. Each clip prompt lists the action in timed steps, what must stay the same and the final hold. Physical motion of photographic parts belongs in Flow.
+Objects you mark exact at the storyboard keep a reference library of views and parts. The others are drawn from the plan and the sketch. Flow usually needs one complete starting image in context. Add an end image for a precise final position or a wide camera move. A small orbit of up to 20 degrees needs nothing extra. Any other camera move that brings something new into view needs proof: reference views of the subject, a drawn end image, or a line that tells you what Flow will invent beyond the frame edge. Each clip prompt lists the action in timed steps, what must stay the same and the final hold. Physical motion of photographic parts belongs in Flow.
 
 The mandatory draft marks placeholders for pending clips. The agent checks both the draft and the final before approval, repairs technical defects and reviews each changed export.
 

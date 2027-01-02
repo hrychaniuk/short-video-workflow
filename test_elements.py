@@ -38,7 +38,8 @@ class Elements(unittest.TestCase):
         # The wheel's quote must also carry "right" because its leading edge does.
         shot["map"]["B"] = "The wheel spins up clockwise about the shaft, the top edge going right."
         self.wheel["quote"] = shot["map"]["B"]
-        self.shot = shot
+        self.steam["absent"] = "Струмінь ще не відкрито, на кадрі його немає."
+        self.shot = support.retell(shot)
 
     def refuse(self, message, **change):
         with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
@@ -73,8 +74,10 @@ class Elements(unittest.TestCase):
         move = dict(kind="track", direction="rightward", target="the coupling", basis="Side master", coverage="multi-view",
                     around="wheel", ends_on="the coupling at the right edge", **{"from": "a side view of the wheel"})
         route = [dict(view=name, surfaces=["side"]) for name in ("left", "middle", "right")]
+        move["why"] = "Камера їде вздовж колеса до муфти."
         shot = dict(self.shot, move=move, uses=["wheel"], views=dict(wheel=dict(
-            complexity="simple", change="viewpoint", route=route)))
+            complexity="simple", change="viewpoint", route=route, exact=True, name="Колесо турбіни",
+            sides="зліва, посередині, справа", why="Лопаті мають лишитися тими самими.")))
         shot["camera"] = qa.camera(shot, True)
         camera = dict(name="Камера", group="camera", type="camera_move", direction="вправо", quote="rightward")
         shot["elements"] = [*self.shot["elements"][:3], camera]
@@ -85,10 +88,26 @@ class Elements(unittest.TestCase):
 
     def test_complex_object_is_explained(self):
         plan = dict(complexity="complex", change="turn", route=[])
-        self.refuse("name, sides and why", uses=["wheel"], views=dict(wheel=plan))
+        older = dict(self.state, rules=4)
+        with self.assertRaisesRegex(ValueError, "name, sides and why"):
+            board.validate([dict(self.shot, uses=["wheel"], views=dict(wheel=plan))], older)
         plan.update(name="Колесо турбіни", sides="спереду, збоку", why="Багато однакових лопатей.")
-        self.assertEqual(elements.subjects([dict(self.shot, views=dict(wheel=plan)), dict(self.shot, id="s02", views=dict(wheel=plan))]),
-                         [dict(name="Колесо турбіни", shots=["s01", "s02"], sides=["спереду, збоку"], why="Багато однакових лопатей.")])
+        pair = [dict(self.shot, views=dict(wheel=plan)), dict(self.shot, id="s02", views=dict(wheel=plan))]
+        listed = [dict(name="Колесо турбіни", shots=["s01", "s02"], sides=["спереду, збоку"], why="Багато однакових лопатей.")]
+        self.assertEqual(elements.subjects(pair), listed)
+
+    def test_only_an_object_the_author_marks_exact_gets_a_master(self):
+        plan = dict(complexity="complex", change="turn", route=[])
+        self.refuse("name the object in Ukrainian", uses=["wheel"], views=dict(wheel=plan))
+        plan["name"] = "Колесо турбіни"
+        pair = [dict(self.shot, views=dict(wheel=plan)), dict(self.shot, id="s02", views=dict(wheel=plan))]
+        board.validate([dict(self.shot, uses=["wheel"], views=dict(wheel=plan))], self.state)
+        self.assertEqual((elements.subjects(pair, True), elements.loose(pair)), ([], ["Колесо турбіни"]))
+        plan["exact"] = True
+        self.refuse("an exact object needs sides and why", uses=["wheel"], views=dict(wheel=plan))
+        plan.update(sides="спереду, збоку", why="Багато однакових лопатей.")
+        self.assertEqual((elements.subjects(pair, True), elements.loose(pair)), (
+            [dict(name="Колесо турбіни", shots=["s01", "s02"], sides=["спереду, збоку"], why="Багато однакових лопатей.")], []))
 
     def approve(self):
         for name in ("facts.md", "concepts.md"):
@@ -104,10 +123,15 @@ class Elements(unittest.TestCase):
         task = self.task()
         self.assertEqual(task["action"], "accept_board")
         text = flow.status(task)
-        self.assertIn("s01 · ризик високий", text)
+        self.assertIn("s01 · ризик 🔴 високий", text)
         self.assertIn("| Елемент | Рух і напрямок | Ризик | Страховка |", text)
-        self.assertIn("| Пара | вправо (з’явиться в русі, на кадрі ще немає) | низький · дим або пара | — |", text)
-        self.assertIn("| Корпус | нерухоме | низький | — |", text)
+        self.assertIn("| Пара | вправо (з’явиться в русі, на кадрі ще немає: Струмінь ще не відкрито, "
+                      "на кадрі його немає.) | 🟢 низький · дим або пара | — |", text)
+        self.assertIn("| Корпус | нерухоме | 🟢 низький | — |", text)
+        self.assertIn("| s01 | 🟡 помірно | Колесо з лопатями: ще на початку шляху → уже в кінці шляху | Пара | "
+                      "лише стартовий |", text)
+        self.assertIn("Кадрів до малювання · стартових 1 · кінцевих 0 · видів еталонів 0", text)
+        self.assertIn("Камера s01 · нерухома · Камера стоїть, щоб око стежило лише за частинками.", text)
         self.assertIn("Запасний варіант: Колесо вже крутиться", text)
         flow.accept(short.ROOT, self.folder, [self.shot], self.state, "board", "user", "+")
         Image.new("RGB", (720, 1280), "blue").save(self.folder / "media/s01-start-v01.png")

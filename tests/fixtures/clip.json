@@ -27,7 +27,8 @@
   "light": "day",
   "camera": "Locked.",
   "move": {
-    "kind": "locked"
+    "kind": "locked",
+    "why": "Камера стоїть, щоб око стежило лише за частинками."
   },
   "map": {
     "A": "Background.",
@@ -43,8 +44,20 @@
     },
     {
       "from": 1,
-      "to": 6,
+      "to": 4,
       "text": "Particles keep crossing the field and exit at the bottom"
+    },
+    {
+      "from": 4,
+      "to": 6,
+      "text": "The stream of particles thickens across the whole field"
+    }
+  ],
+  "events": [
+    {
+      "item": "Дрібні частинки",
+      "was": "поле порожнє",
+      "becomes": "частинки вкривають усе поле"
     }
   ],
   "end": "The disc remains visible.",
@@ -66,7 +79,8 @@
       "group": "D",
       "type": "fluid",
       "direction": "згори вниз",
-      "quote": "enter at the top and exit at the bottom"
+      "quote": "enter at the top and exit at the bottom",
+      "absent": "Кожна частинка нова й живе мить, тому на кадрі їх ще немає."
     },
     {
       "name": "Камера",

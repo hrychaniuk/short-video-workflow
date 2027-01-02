@@ -19,7 +19,11 @@ TYPES = {
     "static": ("low", "нерухоме"),
 }
 LEVELS = ("low", "medium", "high")
-LEVELS_UK = dict(low="низький", medium="середній", high="високий")
+LEVELS_UK = dict(low="🟢 низький", medium="🟡 середній", high="🔴 високий")
+# How much happens in a shot. Red is little: nothing changes its state.
+MOTION_UK = dict(low="🔴 мало", medium="🟡 помірно", high="🟢 багато")
+# A stream has a body that belongs on the start image. Only separate fast marks are new in every frame.
+STREAMS = ("fluid", "smoke")
 ASK = "Чи всі елементи на місці, чи немає зайвих і чи є куди рухатися в указаному напрямку?"
 
 # Each Ukrainian direction and the English words that carry it into the motion prompt.
@@ -83,8 +87,10 @@ def check_quote(row, source, found, label):
                 f"{label}: the quote does not say the same direction. Add it to the map and quote that part")
 
 
-def check(shot, full=True):
-    """Full also binds the plan's risk and fallback, which an older approved plan cannot change."""
+def check(shot, full=True, living=False):
+    """Full also binds the plan's risk and fallback, which an older approved plan cannot change.
+
+    Living asks why a stream is left off the start image."""
     rows, clip = shot.get("elements"), shot["kind"] == "clip"
     require(isinstance(rows, list) and rows and all(isinstance(r, dict) for r in rows),
             "list every visible thing in elements")
@@ -110,6 +116,11 @@ def check(shot, full=True):
             found = check_heading(row, label)
             if clip:
                 check_quote(row, shot["camera"] if group == "camera" else groups[group], found, label)
+        if living and group == "D" and kind in STREAMS:
+            require(ukrainian(row.get("absent")),
+                    f"{label}: STREAM_ABSENT a stream of liquid, steam or smoke that runs through the shot has a body. "
+                    "Describe it in frame, draw it at the start and file it under C or B. Only separate drops, "
+                    "sparks or particles stay in D: then say in absent, in Ukrainian, why they cannot be drawn yet")
         require("safeguard" not in row or ukrainian(row["safeguard"]), f"{label}: write safeguard in Ukrainian")
         require(TYPES[kind][0] != "high" or row.get("safeguard"), f"{label}: high risk needs a safeguard")
     require(len({plain(r["name"]) for r in rows}) == len(rows), "name each element once")
@@ -124,11 +135,57 @@ def check(shot, full=True):
     require(level != "high" or ukrainian(shot.get("fallback")), "high risk needs a Ukrainian fallback")
 
 
-def check_subjects(shot):
+def check_subjects(shot, marked=False):
+    """Marked: the author decides at the storyboard which objects must be exact, so each one has a name."""
     for key, plan in (shot.get("views") or {}).items():
-        if isinstance(plan, dict) and plan.get("complexity") == "complex":
+        if not isinstance(plan, dict):
+            continue
+        if marked:
+            require(ukrainian(plan.get("name")), f"{key}: name the object in Ukrainian in views")
+            require(not plan.get("exact") or all(ukrainian(plan.get(k)) for k in ("sides", "why")),
+                    f"{key}: an exact object needs sides and why in Ukrainian")
+        elif plan.get("complexity") == "complex":
             require(all(ukrainian(plan.get(k)) for k in ("name", "sides", "why")),
                     f"{key}: a complex object needs name, sides and why in Ukrainian")
+
+
+def same(text):
+    """Letters only, so that a capital or a full stop never passes for a change."""
+    return re.sub(r"[\W_]+", " ", text.lower()).strip()
+
+
+def check_events(shot):
+    """Something must end the shot in another state than it began. A stream or a glow alone is a backdrop."""
+    rows = shot.get("events", [])
+    require(isinstance(rows, list) and all(isinstance(row, dict) for row in rows), "events is a list")
+    moving = {plain(row["name"]) for row in shot["elements"] if row["group"] in ("B", "C", "D")}
+    for row in rows:
+        require(ukrainian(row.get("item")) and plain(row["item"]) in moving,
+                "events: item is the Ukrainian name of a moving element from elements")
+        require(ukrainian(row.get("was")) and ukrainian(row.get("becomes"))
+                and same(row["was"]) != same(row["becomes"]),
+                f"events: {row['item']} needs was and becomes in Ukrainian, and they differ")
+    require(len({plain(row["item"]) for row in rows}) == len(rows), "events: name each item once")
+    if rows:
+        require("calm" not in shot, "calm is only for a shot without events")
+    else:
+        require(ukrainian(shot.get("calm")),
+                "NO_EVENT: nothing in this shot changes its state, a stream, steam or glow only keeps going. "
+                "Add an event to events with item, was and becomes: something arrives, breaks, fills, lights up, "
+                "opens or stops. If the shot must stay calm, say why in calm, in Ukrainian, for the author")
+
+
+def motion(shot):
+    """How much happens: no event is low, one event is medium, two events or an event with a moving camera is high."""
+    count = len(shot.get("events", []))
+    camera = shot.get("move", {}).get("kind", "locked") != "locked"
+    return "low" if not count else "high" if count > 1 or camera else "medium"
+
+
+def staging(shot):
+    """What the start image already holds and what only the motion brings."""
+    names = lambda groups: [row["name"] for row in shot["elements"] if row["group"] in groups]
+    return dict(start=names(("A", "B", "C")), later=names(("D",)))
 
 
 def table(shot):
@@ -141,7 +198,7 @@ def table(shot):
         level, label = TYPES[row["type"]]
         motion = "на місці" if row["type"] == "static" else row["direction"]
         if row["group"] == "D":
-            motion += " (з’явиться в русі, на кадрі ще немає)"
+            motion += " (з’явиться в русі, на кадрі ще немає" + (": " + row["absent"] if row.get("absent") else "") + ")"
         rows.append([row["name"], motion, f"{LEVELS_UK[level]} · {label}", row.get("safeguard", "—")])
     if still:
         rows.append([", ".join(still), "нерухоме", LEVELS_UK["low"], "—"])
@@ -154,17 +211,24 @@ def describe(shot):
     return dict(result, fallback=shot["fallback"]) if level == "high" and shot.get("fallback") else result
 
 
-def subjects(shots):
-    """Complex objects with every shot that shows them."""
+def subjects(shots, marked=False):
+    """Complex objects with every shot that shows them. Marked: the objects the author wants exact."""
     found = {}
     for shot in shots:
         for key, plan in (shot.get("views") or {}).items():
-            if plan.get("complexity") == "complex" and plan.get("name"):
+            if (plan.get("exact") if marked else plan.get("complexity") == "complex") and plan.get("name"):
                 row = found.setdefault(key, dict(name=plan["name"], shots=[], sides=[], why=plan["why"]))
                 row["shots"].append(shot["id"])
                 if plan["sides"] not in row["sides"]:
                     row["sides"].append(plan["sides"])
     return list(found.values())
+
+
+def loose(shots):
+    """Objects drawn without a master, by name, for the author to mark any of them exact."""
+    names = [plan.get("name") or key for shot in shots for key, plan in (shot.get("views") or {}).items()
+             if not plan.get("exact")]
+    return list(dict.fromkeys(names))
 
 
 def lines(name, info):

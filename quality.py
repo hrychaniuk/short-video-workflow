@@ -83,8 +83,11 @@ def check_layer(folder, item):
     return digest(path.read_bytes())
 
 
-def references(root, folder, shots, strict=True):
-    """Resolve only requested IDs. Episode-local cards can override shared examples."""
+def references(root, folder, shots, strict=True, marked=False, waiting=None):
+    """Resolve only requested IDs. Episode-local cards can override shared examples.
+
+    Marked asks for masters only where the author marked a subject exact. Waiting collects, per shot,
+    the master that is still missing, so that one shot never holds back the others."""
     manifest = folder / "refs.json"
     records = json.loads(local(folder, "refs.json").read_text(encoding="utf8")) if manifest.exists() else {}
     style = json.loads(local(folder, "style.json").read_text(encoding="utf8"))
@@ -144,7 +147,7 @@ def references(root, folder, shots, strict=True):
         elif not (item["role"] == "subject" and item.get("views")):
             require(not item.get("required") and item["role"] not in ("geometry", "pose", "style"),
                     f"NO_REF {key}")
-    masters = continuity.resolve(drawn, result, inspect_file)
+    masters = continuity.resolve(drawn, result, inspect_file, marked, waiting)
     if masters:
         result["@masters"] = masters
         result["@files"] = inspected
@@ -159,8 +162,10 @@ def clause(text):
     return text.strip().rstrip(". ")
 
 
-def camera(shot, detailed=False):
-    """The exact camera line. Detailed is for episodes that prove what each move brings into view."""
+def camera(shot, detailed=False, gentle=False):
+    """The exact camera line. Detailed is for episodes that prove what each move brings into view.
+
+    Gentle lets a small orbit pass on the start image alone and asks a drawn end for a wider one."""
     move = shot.get("move", {})
     kind = move.get("kind")
     if kind == "locked":
@@ -169,7 +174,7 @@ def camera(shot, detailed=False):
     require(all(detail(move.get(k)) for k in ("direction", "target", "basis")),
             f"{shot['id']}: document direction, target and coverage basis")
     if detailed:
-        return camera_route(shot, move, kind)
+        return camera_route(shot, move, kind, gentle)
     allowed = ("visible-only", "multi-view") if kind in ("push", "pull", "pan", "tilt") else ("multi-view",)
     require(move.get("coverage") in allowed, f"{shot['id']}: unsupported view, need {allowed}")
     return f"{MOVES[kind]} {move['direction']} to {move['target']}."
@@ -187,14 +192,20 @@ PROOF = {
     "reverse": ("multi-view",),
 }
 OPEN_ARC = 90
+# Up to this arc an orbit shows almost nothing that the start image lacks.
+SMALL_ARC = 20
 
 
-def camera_route(shot, move, kind):
+def camera_route(shot, move, kind, gentle=False):
     """Refuse a move whose destination nobody has seen, then describe the whole route for the generator."""
     name, proof = shot["id"], move.get("coverage")
-    require(proof in PROOF[kind],
-            f"{name}: UNSEEN_VIEW a {kind} needs coverage {' or '.join(PROOF[kind])}. "
-            "Every move except a push brings something new into view")
+    allowed, arc = PROOF[kind], move.get("arc_deg")
+    if kind == "orbit" and gentle:
+        small = settings.number(arc) and 0 < arc <= SMALL_ARC
+        allowed = ("visible-only",) if small else ("end-frame", "multi-view")
+    require(proof in allowed,
+            f"{name}: UNSEEN_VIEW a {kind} needs coverage {' or '.join(allowed)}. Every move except a push"
+            + (f" or an orbit of up to {SMALL_ARC} degrees" if gentle else "") + " brings something new into view")
     drawn_end = shot.get("end_image") is True
     if proof == "end-frame":
         require(drawn_end, f"{name}: UNSEEN_VIEW coverage end-frame needs end_image true, so the destination "
@@ -207,13 +218,13 @@ def camera_route(shot, move, kind):
         plan = (shot.get("views") or {}).get(move.get("around"))
         route = plan.get("route") if isinstance(plan, dict) else None
         require(move.get("around") in shot.get("uses", []) and isinstance(route, list) and len(route) >= 3
-                and plan.get("change") == "viewpoint",
+                and plan.get("change") == "viewpoint" and (not gentle or plan.get("exact") is True),
                 f"{name}: UNSEEN_VIEW name in move.around the subject from uses whose masters cover the route. "
-                "Its views need change viewpoint and at least three master views. "
+                "Its views need change viewpoint and at least three master views"
+                + (", and the author marks it exact. " if gentle else ". ") +
                 "Without them get the reference first or simplify the move")
     line = f"{MOVES[kind]} {clause(move['direction'])} to {clause(move['target'])}"
     if kind == "orbit":
-        arc = move.get("arc_deg")
         require(settings.number(arc) and 0 < arc <= 360, f"{name}: give the orbit arc in move.arc_deg, 1 to 360")
         require(arc <= OPEN_ARC or drawn_end,
                 f"{name}: UNSEEN_VIEW an orbit above {OPEN_ARC} degrees needs end_image true. "

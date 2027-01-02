@@ -1,5 +1,19 @@
 # Changelog
 
+## Events, base camera moves and references read once
+
+- Every clip needs an event: something ends the shot in another state than it began. Flowing water, rising steam or a glow alone no longer passes. One calm clip per episode is allowed with a reason.
+- The storyboard shows how much happens in each shot, 🟢 a lot, 🟡 moderate or 🔴 little, the event itself, what appears only in motion, and whether the shot needs a start frame or a start and an end frame, with totals.
+- Each scene states its base camera move and why, a fixed camera included. An orbit of up to 20 degrees needs no extra picture. A wider one needs a drawn end frame or master views.
+- The action has at least three steps that name real things, and the ending describes the final picture instead of repeating the motion.
+- A stream that runs through the whole shot is drawn on the start frame. Only what enters later is left for the video.
+- Masters are drawn only for objects the author marks exact at the storyboard. A missing master holds back its own shot, not the whole episode.
+- All look references are read once at the start and summed up for the author. After the storyboard sketch they are never attached again. Frames are drawn from the masters, the sketch panel and the described look. A raw reference in a frame request is refused.
+- The frame request is composed from the plan. A correction goes into the plan, so it survives every redraw. The author sees which files were attached to each frame.
+- A correction to one frame no longer redraws the storyboard sketch. The approved sketch stays while the plan shows the same shots, and an unused newer sheet no longer blocks keeping it.
+- Risk is marked 🟢 low, 🟡 medium, 🔴 high.
+- Episodes created earlier keep their gates.
+
 ## Timed clip prompts and proven camera moves
 
 - The clip prompt now lists the action in timed steps from the first second to the last, what must stay the same and the still ending. The camera line names the opening view, the move and the final framing.

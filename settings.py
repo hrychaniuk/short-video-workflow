@@ -17,7 +17,7 @@ FIELDS = {
 
 
 # Episodes record the rules they started with. Later gates never reopen earlier work.
-RULES = 4
+RULES = 5
 
 
 def strict(state):
@@ -32,6 +32,11 @@ def element_tables(state):
 def motion_detail(state):
     """A camera move proves what it brings into view, and the clip prompt carries timed beats."""
     return state.get("rules", 1) >= 4
+
+
+def living(state):
+    """Every shot carries an event, the author's references stay at the start, masters follow the author's mark."""
+    return state.get("rules", 1) >= 5
 
 
 def author_images(state):

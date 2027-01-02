@@ -29,7 +29,8 @@ END: <precise destination, matching the end image when supplied>, then the hold.
 SOUND: <one or two quiet sounds that fit the scene>, ambient only.
 Preserve physical continuity as the framing changes.
 
-- beats has at least two steps that cover the clip without gaps, each with from, to and text. The text names a thing from the map and says what it does in that interval and how far it gets: the start of the action, its peak, the arrival. Begin the action in the first beat. Match a beat to the caption that names its moment. Give an interval and an endpoint instead of words like fast or slowly.
+- beats has at least three steps, two in episodes before rules 5, that cover the clip without gaps, each with from, to and text. The text names a thing from the map and says what it does in that interval and how far it gets: the start of the action, its peak, the arrival. Begin the action in the first beat. Match a beat to the caption that names its moment. Give an interval and an endpoint instead of words like fast or slowly.
+- end is the final picture: where each thing rests and what has changed since the first frame. A sentence copied from the map is refused, because it would describe the motion twice and no ending.
 - keep lists what must stay true, stated as what happens: the number of blades, parts that turn as one rigid body, a surface that stays dry. Carry every safeguard of the element table here in English. A high-risk shot cannot pass without it.
 - hold is the number of still seconds at the end, usually 0.5 to 1. Set it when the cut needs a readable final picture. New things of group D may keep coming during the hold.
 - move.from is the opening view as the start image shows it. move.ends_on is the final framing: what fills the frame and where it sits. Add move.height for an orbit or a track and move.passes for a landmark on the way. The camera line always comes first.

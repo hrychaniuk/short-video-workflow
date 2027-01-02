@@ -36,6 +36,7 @@ class Gates(unittest.TestCase):
         clip.update(captions=[], risk="medium", checks={"One cup?": "critical"},
                     places=[dict(item="Cup", to="On the right half of the table")])
         del clip["no_places"]
+        support.retell(clip)
         self.shots = [clip, dict(clip, id="s02", framing="close")]
 
     def task(self):
@@ -115,7 +116,8 @@ class Gates(unittest.TestCase):
 
     def test_dropped_camera_move_must_be_declared(self):
         move = dict(kind="push", direction="inward", target="the cup", basis="Same image", coverage="visible-only",
-                    ends_on="the cup filling the frame", **{"from": "a wide view of the table"})
+                    why="Наїзд веде око до чашки.", ends_on="the cup filling the frame",
+                    **{"from": "a wide view of the table"})
         moving = dict(self.shots[0], move=move)
         moving["camera"] = qa.camera(moving, True)
         still = moving["elements"]
@@ -123,7 +125,7 @@ class Gates(unittest.TestCase):
                               if row["group"] == "camera" else row for row in still]
         self.shots = [moving]
         self.plan()
-        locked = dict(moving, move={"kind": "locked"}, camera="Locked.", elements=still)
+        locked = dict(moving, move={"kind": "locked", "why": "Камера стоїть."}, camera="Locked.", elements=still)
         with self.assertRaisesRegex(ValueError, "SIMPLIFIED"):
             board.validate([locked], self.state)
         self.shots = [dict(locked, simplified=dict(removed="Push toward the cup", why="The cup leaves the frame"))]
@@ -169,14 +171,32 @@ class Gates(unittest.TestCase):
 
         self.shots[1]["end"] = "The cup stops at the edge."
         support.write_creative(self.folder, self.shots)
-        self.assertEqual(self.task()["action"], "make_sketch")
+        # The same shots: the approved sketch stays and only the board is approved again.
+        task = self.task()
+        self.assertEqual((task["action"], task["who"]), ("keep_sketch", "agent"))
         with self.assertRaisesRegex(ValueError, "another plan"):
             flow.record_sketch(short.ROOT, self.folder, self.shots, self.state)
-        support.draw_sketch(self.folder, self.shots)
-        flow.record_sketch(short.ROOT, self.folder, self.shots, self.state)
+        flow.record_sketch(short.ROOT, self.folder, self.shots, self.state, "")
         self.assertEqual(self.task()["action"], "accept_board")
         with self.assertRaisesRegex(ValueError, "stale"):
             flow.verify_plan(short.ROOT, self.folder, self.shots, self.state)
+        self.decide("board")
+        # Another set of shots needs a new drawing.
+        self.shots.append(dict(self.shots[1], id="s03", angle="high"))
+        support.write_creative(self.folder, self.shots)
+        self.assertEqual(self.task()["action"], "make_sketch")
+        support.draw_sketch(self.folder, self.shots)
+        flow.record_sketch(short.ROOT, self.folder, self.shots, self.state)
+        self.assertEqual(self.task()["action"], "accept_board")
+
+    def test_older_episode_draws_a_new_sketch_after_a_plan_change(self):
+        self.state["rules"] = 4
+        self.plan()
+        self.shots[1]["end"] = "The cup stops at the edge."
+        support.write_creative(self.folder, self.shots)
+        self.assertEqual(self.task()["action"], "make_sketch")
+        with self.assertRaisesRegex(ValueError, "author's words"):
+            flow.record_sketch(short.ROOT, self.folder, self.shots, self.state, " ")
 
     def test_more_than_six_shots_need_more_sheets(self):
         shots = [dict(id=f"s{i:02}") for i in range(1, 9)]
@@ -199,9 +219,12 @@ class Gates(unittest.TestCase):
         task = self.task()
         self.assertEqual(task["action"], "reject_image")
         self.assertIn("drawn without " + self.own(), task["why"])
-        # Wording alone never costs a good picture.
+        # The request is composed from the plan, so a correction typed into one prompt is refused.
+        self.assertEqual(request["prompt"], packet["prompt"])
         flow.save(self.folder / "prompts/s01-start-v01.json", dict(request, prompt="Short correction."))
-        self.assertEqual(self.task()["action"], "accept_image")
+        task = self.task()
+        self.assertEqual(task["action"], "reject_image")
+        self.assertIn("PROMPT_EDITED", task["why"])
 
     def test_frame_that_loses_or_traces_the_sketch_stops(self):
         self.plan()
@@ -242,16 +265,24 @@ class Gates(unittest.TestCase):
         self.shots[1]["end"] = "The cup stops at the edge."
         support.write_creative(self.folder, self.shots)
         keep = lambda words: flow.record_sketch(short.ROOT, self.folder, self.shots, self.state, words)
-        with self.assertRaisesRegex(ValueError, "author's words"):
-            keep(" ")
         keep("This sketch is perfect")
         self.assertEqual(self.state["sketch"]["kept"], "This sketch is perfect")
         self.assertEqual(self.task()["action"], "accept_board")
         self.decide("board")
         self.assertEqual(self.task()["action"], "generate_image")
+        # A newer sheet that was drawn and set aside never blocks keeping the approved one.
+        approved = self.state["sketch"]["sheets"][0]["path"]
         support.draw_sketch(self.folder, self.shots)
+        self.shots[1]["end"] = "The cup rests at the very edge."
+        support.write_creative(self.folder, self.shots)
+        keep("Keep the old sketch")
+        self.assertEqual(self.state["sketch"]["sheets"][0]["path"], approved)
+        self.decide("board")
+        (self.folder / approved).unlink()
+        self.shots[1]["end"] = "The cup rests."
+        support.write_creative(self.folder, self.shots)
         with self.assertRaisesRegex(ValueError, "only an approved sheet"):
-            keep("This sketch is perfect")
+            keep("Keep the old sketch")
 
     def test_new_sketch_keeps_an_accepted_unchanged_scene(self):
         self.approve_first()
@@ -292,7 +323,9 @@ class Gates(unittest.TestCase):
         shot["map"] = dict(shot["map"], B="", D="Drops fall.")
         shot["risk"] = "low"
         shot["elements"] = [*shot["elements"][:2],
-                            dict(name="Краплі", group="D", type="fluid", direction="вниз", quote="Drops fall")]
+                            dict(name="Краплі", group="D", type="fluid", direction="вниз", quote="Drops fall",
+                                 absent="Кожна крапля нова, на кадрі їх ще немає.")]
+        support.retell(shot)
         with self.assertRaisesRegex(ValueError, "where each new item lands"):
             board.validate([shot], self.state)
         board.validate([dict(shot, no_places="Drops leave the frame")], self.state)
@@ -399,7 +432,9 @@ class Gates(unittest.TestCase):
             self.assertEqual((task["action"], task["who"]), ("generate_image", "agent"))
             self.assertIn("ask nothing", task["why"])
             # A request that redrew over an earlier version is never the starting point.
-            self.assertEqual(task["redraw"], dict(reason="Too bright", request="prompts/s01-start-v01.json"))
+            self.assertEqual((task["redraw"]["reason"], task["redraw"]["request"]),
+                             ("Too bright", "prompts/s01-start-v01.json"))
+            self.assertIn("shots.json", task["redraw"]["plan"])
             self.picture(version, extra=["media/s01-start-v01.png"])
         with self.assertRaisesRegex(ValueError, "not over media/s01-start-v01.png"):
             flow.check_fresh(self.folder, "s01-start-v02")
@@ -491,11 +526,14 @@ class Gates(unittest.TestCase):
 
     # Look
 
-    def reference(self):
-        picture = self.tmp / "look.PNG"
-        Image.new("RGB", (400, 300), "navy").save(picture)
+    def reference(self, count=1):
+        pictures = []
+        for number, color in enumerate(("navy", "teal", "olive")[:count]):
+            pictures.append(self.tmp / f"look-{number}.PNG")
+            Image.new("RGB", (400, 300), color).save(pictures[-1])
         self.folder = self.tmp / "episodes/look"
-        short.new(self.folder, "A to B", reference=picture, overrides={"duration": {"block": [1, 60]}}, image_review="agent")
+        short.new(self.folder, "A to B", reference=pictures if count > 1 else pictures[0],
+                  overrides={"duration": {"block": [1, 60]}}, image_review="agent")
         self.state = settings.episode(self.folder)
 
     def describe(self, **fields):
@@ -504,8 +542,10 @@ class Gates(unittest.TestCase):
                           video="Paper pieces slide."), **fields)
         flow.save(self.folder / "style.json", style)
 
-    def test_reference_becomes_the_anchor(self):
+    def test_older_reference_stays_the_anchor_of_every_frame(self):
         self.reference()
+        support.set_rules(self.folder, 4)
+        self.state = settings.episode(self.folder)
         style = qa.read_json(self.folder, "style.json")
         self.assertEqual((style["anchor"], style["image"]), ("media/anchor.png", ""))
         self.story()
@@ -526,6 +566,48 @@ class Gates(unittest.TestCase):
         task = self.task()
         self.assertEqual(task["action"], "reject_image")
         self.assertIn("drawn without media/anchor.png", task["why"])
+
+    def test_references_are_read_once_and_never_reach_a_frame(self):
+        self.reference(3)
+        files = ["media/anchor.png", "media/reference-02.png", "media/reference-03.png"]
+        self.assertEqual([row["path"] for row in self.state["references"]], files)
+        self.story()
+        self.describe()
+        # Every reference is opened and described, then the look is summed up for the author.
+        for number, name in enumerate(files):
+            task = self.task()
+            self.assertEqual(task["action"], "write_style")
+            self.assertIn(f"Open {name}", task["why"])
+            self.describe(taken={path: "Flat shapes with a paper grain." for path in files[:number + 1]})
+        self.assertIn("spirit", self.task()["why"])
+        self.describe(spirit="Calm and hand-made. Never glossy.")
+        self.assertIn("look_uk", self.task()["why"])
+        self.describe(look_uk="Пласкі паперові форми, спокійно й рукотворно.")
+        flow.save(self.folder / "shots.json", self.shots)
+        support.write_creative(self.folder, self.shots)
+        # The storyboard sketch is the only request that sees the author's pictures.
+        task = self.task()
+        self.assertEqual((task["action"], task["attach"]), ("make_sketch", files))
+        support.draw_sketch(self.folder, self.shots)
+        flow.record_sketch(short.ROOT, self.folder, self.shots, self.state)
+        task = self.task()
+        self.assertEqual(task["action"], "accept_board")
+        self.assertIn("Стиль · Пласкі паперові форми, спокійно й рукотворно.", flow.status(task))
+        self.decide("board")
+        packet = flow.prepare(short.ROOT, self.folder, self.shots, self.state, "s01-start")
+        self.assertEqual(packet["attach"], [self.own()])
+        self.assertIn("LOOK: Flat navy paper cut-outs. Soft noon sun. Calm and hand-made. Never glossy.",
+                      packet["prompt"])
+        task = self.draw("s01-start", extra=["media/reference-02.png"])
+        self.assertEqual(task["action"], "reject_image")
+        self.assertIn("RAW_REFERENCE media/reference-02.png", task["why"])
+        task = self.draw("s01-start", version=2)
+        self.assertEqual((task["action"], task["attached"]), ("accept_image", [self.own()]))
+        self.assertIn("Прикладено до запиту · " + self.own(), flow.status(task))
+        # A look changed later reopens the frame.
+        self.describe(spirit="Loud and glossy.")
+        with self.assertRaisesRegex(ValueError, "stale|STALE|changed|Missing"):
+            self.approve("s01-start")
 
     def test_bad_reference_creates_nothing(self):
         bad = self.tmp / "bad.png"

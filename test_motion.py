@@ -24,7 +24,7 @@ class Motion(unittest.TestCase):
         shot.update(captions=[], frame="A two-storey house seen from the front in a garden.")
         shot.pop("risk")
         self.shot = shot
-        self.house = dict(complexity="complex", change="viewpoint", name="Будинок", sides="фасад, бік, тил",
+        self.house = dict(complexity="complex", change="viewpoint", exact=True, name="Будинок", sides="фасад, бік, тил",
                           why="Вікна й дах різні з кожного боку.",
                           route=[dict(view=name, surfaces=[name]) for name in ("front", "side", "rear")])
 
@@ -35,7 +35,7 @@ class Motion(unittest.TestCase):
         plan = {k: extra.pop(k) for k in ("uses", "views", "end_image", "transient_plan") if k in extra}
         shot.update(plan)
         move = dict(dict(kind=kind, coverage=coverage, direction=direction, target=target,
-                         basis="Fixture", ends_on="the rear facade filling the frame",
+                         basis="Fixture", ends_on="the rear facade filling the frame", why="Так видно весь будинок.",
                          **{"from": "a front view of the house"}), **extra)
         # A value of None removes the field.
         shot["move"] = {k: v for k, v in move.items() if v is not None}
@@ -106,14 +106,14 @@ class Motion(unittest.TestCase):
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 board.validate([dict(self.shot, **change)], self.state)
         board.validate([self.shot], self.state)
-        first, second = self.shot["beats"]
+        first, second, third = self.shot["beats"]
         refuse("at least two timed steps", beats=None)
         refuse("at least two timed steps", beats=[first])
-        refuse("from and to in seconds", beats=[first, dict(text="Particles keep crossing")])
-        refuse("without gaps", beats=[first, dict(second, **{"from": 2})])
-        refuse("without gaps", beats=[dict(first, **{"from": 0.5}), second])
-        refuse("must end at 6 s", beats=[first, dict(second, to=5)])
-        refuse("English text", beats=[first, dict(second, text="Частинки летять далі")])
+        refuse("from and to in seconds", beats=[first, dict(text="Particles keep crossing"), third])
+        refuse("without gaps", beats=[first, dict(second, **{"from": 2}), third])
+        refuse("without gaps", beats=[dict(first, **{"from": 0.5}), second, third])
+        refuse("must end at 6 s", beats=[first, second, dict(third, to=5)])
+        refuse("English text", beats=[first, dict(second, text="Частинки летять далі"), third])
         refuse("list of English sentences", keep=["Диск лишається синім"])
         refuse("still seconds at the end", hold=6)
         board.validate([dict(self.shot, keep=["The disc stays blue"], hold=1)], self.state)
@@ -125,7 +125,8 @@ class Motion(unittest.TestCase):
             "CAMERA: Locked. The framing and focal length stay fixed for the whole shot.",
             "NEW: Fresh fine particles enter at the top and exit at the bottom.",
             "TIMING: 0 to 1 s: The first particles enter at the top. "
-            "1 to 6 s: Particles keep crossing the field and exit at the bottom.",
+            "1 to 4 s: Particles keep crossing the field and exit at the bottom. "
+            "4 to 6 s: The stream of particles thickens across the whole field.",
             "KEEP: The disc stays blue. Everything not named here stays in place and keeps its shape.",
             "END: The disc remains visible. The camera and everything that moved then hold still for the last 1 s.",
             "SOUND: Soft hiss, ambient only."])
@@ -162,8 +163,10 @@ class Motion(unittest.TestCase):
         task = flow.next_action(short.ROOT, self.folder, self.state, shots)
         self.assertEqual(task["action"], "accept_board")
         text = flow.status(task)
-        self.assertIn("Камера s01 · обліт на 30° · еталонні види «Будинок»: front, side, rear", text)
-        self.assertIn("Камера s02 · панорама · ⚠️ за краєм кадру Flow домалює сам: ще той самий живопліт", text)
+        self.assertIn("Камера s01 · обліт на 30° · Так видно весь будинок. · "
+                      "еталонні види «Будинок»: front, side, rear", text)
+        self.assertIn("Камера s02 · панорама · Так видно весь будинок. · "
+                      "⚠️ за краєм кадру Flow домалює сам: ще той самий живопліт", text)
         self.assertIn("- Будинок · s01 · сторони: фасад, бік, тил · Вікна й дах різні з кожного боку.", text)
         self.assertEqual(flow.clip_checklist(orbit), [
             "- Перевір у кліпі — Камера: Будинок лишається тим самим", "- Запасний варіант — Нерухомий фасад"])
