@@ -72,7 +72,7 @@ def new(folder, idea, style=None, video_style=None, topic=None, mode=None, model
         anchor = copies[0][1]
         # The profile only lends its caption typography. The agent describes the look from every reference.
         look.update(id="reference", video_style="reference", anchor=anchor, image="", day="", night="", video="",
-                    taken={}, spirit="", look_uk="")
+                    taken={}, shared=[], spirit="", look_uk="")
     typography.check_safe_area(look["typography"], config["safe_area"])
     assets = typography.check(ROOT / "styles/fonts" / slug(style), look["typography"])
     profile = load(ROOT / "models" / (slug(model) + ".json"))
@@ -341,7 +341,7 @@ def main():
             p.add_argument("--model", type=slug)
             p.add_argument("--image-review", choices=["author", "agent"], default="author")
         if cmd == "accept":
-            p.add_argument("target", choices=["story", "board", "masters", "draft", "final"])
+            p.add_argument("target", choices=["story", "look", "board", "masters", "draft", "final"])
         if cmd in ("approve", "prepare", "compare", "reject", "sheet"):
             p.add_argument("slot")
         if cmd in ("approve", "reject"):
@@ -355,7 +355,9 @@ def main():
             p.add_argument("--by", choices=["agent", "user"], required=True)
             p.add_argument("--words", required=True)
         if cmd == "usage":
-            p.add_argument("phase", nargs="?", choices=["before", "after", "check", "summary"], default="summary")
+            p.add_argument("phase", nargs="?", choices=["before", "after", "check", "summary", "continue"],
+                           default="summary")
+            p.add_argument("--words", help="With continue: the author's own words that lift the reserve")
             p.add_argument("attempt", nargs="?")
             p.add_argument("--tokens", type=int)
             p.add_argument("--repair-of", metavar="BASE")
@@ -380,6 +382,9 @@ def main():
         print(*settings.describe(state), sep="\n")
         return
     if args.command == "usage":
+        if args.phase == "continue":
+            print(usage.waive(folder, args.words))
+            return
         if args.phase == "before" and args.attempt:
             pipeline.check_before(ROOT, folder, state, args.attempt)
         raw = {} if args.phase == "summary" else json.load(sys.stdin)
@@ -392,7 +397,8 @@ def main():
             raise
         shots = []
     if args.command in ("next", "status"):
-        task = pipeline.pause(pipeline.next_action(ROOT, folder, state, shots), usage.exhausted(folder))
+        task = pipeline.pause(pipeline.next_action(ROOT, folder, state, shots), usage.exhausted(folder),
+                              usage.note(folder))
         if args.command == "status":
             print(pipeline.status(task))
         else:

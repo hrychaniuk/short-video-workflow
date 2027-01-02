@@ -64,6 +64,11 @@ def draw_sketch(folder, shots):
             ImageDraw.Draw(picture).rectangle([40*i + 5, 5, 40*i + 10 + 3*i, 20], fill="white")
         picture.save(folder / sheet["path"])
         paths.append(sheet["path"])
+        state = pipeline.read_json(folder, "state.json")
+        if settings.look_first(state):
+            pipeline.save(folder / f"prompts/{Path(sheet['path']).stem}.json", dict(
+                prompt=pipeline.sketch_request(folder, shots, state, sheet),
+                attach=[row["path"] for row in state.get("references", [])]))
     pipeline.save(folder / "sketches/panels.json", boxes)
     return paths
 
@@ -73,7 +78,7 @@ def review_plan(root, folder, shots, state):
         pipeline.save(folder / "creative.json", json.loads((ROOT / "docs/creative.json").read_text(encoding="utf8")))
         return
     write_creative(folder, shots)
-    if not pipeline.sketch_approved(shots, state):
+    if not pipeline.sketch_approved(shots, state, folder):
         draw_sketch(folder, shots)
         pipeline.record_sketch(root, folder, shots, state)
 

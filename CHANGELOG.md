@@ -1,5 +1,19 @@
 # Changelog
 
+## References lead the look, and the usage reserve can be waived
+
+- The author's references are the main source of the look and the brief only adds to it. Each reference is described as what it is, a photo, a drawing, a painting, a render or a collage, with what the look takes from it, and the traits all of them share open every request. A word of the brief can choose among what the pictures show but cannot add a look that none of them has.
+- The author reads that analysis and says yes before any sketch is drawn. A later remark about the look changes the description, asks again and redraws the sheet.
+- The code now composes the storyboard sketch request. It must be sent unchanged with every reference attached and saved beside the sheet, otherwise the sheet is refused. Frame requests open with the shared traits too.
+- These gates apply to new episodes (rules 6). Earlier episodes keep their rules.
+- The 20% usage reserve is no longer a hard stop. The agent warns once and asks. The author's word to continue, recorded with `usage ID continue`, lets the work run until that limit resets, with a warning line in the status. This applies to every episode.
+
+## The storyboard comes with every sketch
+
+- Every time a sketch sheet is shown, the first one, a redrawn one or a kept one, the whole storyboard is shown with it: every shot, the motion and events, the camera with its reason, the frames and the element tables. A sheet is never shown alone.
+- The storyboard is printed already at the step that draws the sketch, so the author can read it before the sheet exists.
+- A sketch the author has seen stays when the plan changes before the first approval, as it already did after it. The author then approves the sheet and the new storyboard together.
+
 ## Events, base camera moves and references read once
 
 - Every clip needs an event: something ends the shot in another state than it began. Flowing water, rising steam or a glow alone no longer passes. One calm clip per episode is allowed with a reason.

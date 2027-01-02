@@ -327,7 +327,7 @@ def assess_creative(note, brief, shots, plan=None, views=None):
 
 def decision(state, stage, actor, words):
     mode = state["mode"]
-    human = mode == "guided" or (mode == "assisted" and stage in ("story", "board", "draft", "final"))
+    human = mode == "guided" or (mode == "assisted" and stage in ("story", "look", "board", "draft", "final"))
     require(mode in MODES and actor in ("user", "agent"), "Unknown mode or actor")
     require(not human or actor == "user", f"{stage}: user approval required")
     require(isinstance(words, str) and words.strip(), "Record exact user words or agent rationale")

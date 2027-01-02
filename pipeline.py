@@ -82,57 +82,74 @@ def record_sketch(root, folder, shots, state, keep=None):
     require(settings.strict(state), "This episode started before storyboard sketches")
     require(state.get("story", {}).get("sha256") == story_hash(folder), "Accept story first")
     check_look(root, folder, state)
+    require(look_approved(folder, state), "The author approves the look before any sketch. Run next")
     plan_hashes(folder, shots, state)
     plan = plan_digest(shots, state)
     used = state.setdefault("sketches_used", {})
-    approved = approved_sheets(state)
-    if keep is not None and not qa.detail(keep):
-        require(settings.living(state), "Record the author's words about keeping the sketch")
-        keep = "The plan changed after approval and shows the same shots"
+    kept = None
+    if keep is not None:
+        if not qa.detail(keep):
+            require(settings.living(state), "Record the author's words about keeping the sketch")
+            keep = "The plan changed and shows the same shots"
+        # The sheet the author has seen, even when a newer file was drawn and set aside.
+        kept = bound_sketch(folder, shots, state)
+        require(kept, "Keep only an approved sheet with the same shots" if not settings.living(state) else
+                "Nothing to keep: no sheet is bound to these shots. Draw the sketch")
+        rows = {tuple(row["shots"]): row for row in kept["sheets"]}
     sheets = []
     for sheet in sketch_sheets(folder, shots):
-        if keep is not None:
-            # The approved sheet itself, even when a newer one was drawn and set aside.
-            row = approved.get(tuple(sheet["shots"]))
-            require(row and (folder / row["path"]).is_file()
-                    and qa.decode(qa.local(folder, row["path"]), frame=False) == row["pixels"],
-                    f"{sheet['slot']}: keep only an approved sheet with the same shots")
+        if kept:
+            row = rows[tuple(sheet["shots"])]
             path, pixels = row["path"], row["pixels"]
         else:
             path = latest(folder, "sketches", sheet["slot"], qa.FORMATS)
             require(path, f"Draw {sheet['path']} with {', '.join(sheet['shots'])}")
             pixels = qa.decode(qa.local(folder, path), frame=False)
             require(used.get(pixels) in (None, plan), f"{path} was drawn for another plan. Draw a new sketch")
+            if settings.look_first(state):
+                check_sketch_request(folder, shots, state, sheet, path)
         require(pixels not in {row["pixels"] for row in sheets}, f"{path} repeats another sheet")
         sheets.append(dict(path=path, sha256=file_hash(folder, path), pixels=pixels, shots=sheet["shots"]))
-    panels = kept_panels(folder, shots, state) if keep is not None else None
+    panels = kept_panels(folder, shots, kept) if kept else None
     panels = panels or cut_panels(folder, shots, sheets)
     used.update({row["pixels"]: plan for row in sheets})
-    state["sketch"] = dict(plan=plan, sheets=sheets, panels=panels, **({"kept": keep} if keep is not None else {}))
+    state["sketch"] = dict(plan=plan, sheets=sheets, panels=panels, **({"kept": keep} if keep is not None else {}),
+                           **({"look": look_hash(folder, state)} if settings.look_first(state) else {}))
     save(folder / "state.json", state)
     return [row["path"] for row in sheets]
 
 
-def approved_sheets(state):
-    """Sheets of the last approved board, by the shots they show."""
-    rows = state.get("board_sketch", {}).get("sketch", {}).get("sheets", [])
-    return {tuple(row["shots"]): row for row in rows}
+def bound_sketch(folder, shots, state):
+    """The sketch record to keep when the plan changes and still shows the same shots.
+
+    From rules 5 it is the sheet last bound, which the author has seen even before the first board approval.
+    Otherwise, and in older episodes, it is the sheet of the approved board."""
+    records = [state.get("board_sketch", {}).get("sketch")]
+    if settings.living(state):
+        records.insert(0, state.get("sketch"))
+    for record in records:
+        rows = {tuple(row["shots"]): row for row in (record or {}).get("sheets", [])}
+        if settings.look_first(state) and rows and record.get("look") != look_hash(folder, state):
+            # The sheet carries the look, so a sheet drawn for another look cannot stay.
+            continue
+        if rows and all((row := rows.get(tuple(sheet["shots"]))) and (folder / row["path"]).is_file()
+                        and file_hash(folder, row["path"]) == row["sha256"]
+                        for sheet in sketch_sheets(folder, shots)):
+            return record
+    return None
 
 
-def kept_panels(folder, shots, state):
-    """The panels cut from the approved sheet, untouched by the marks of a sheet drawn later."""
-    panels = state.get("board_sketch", {}).get("sketch", {}).get("panels", {})
+def kept_panels(folder, shots, record):
+    """The panels already cut from the kept sheet, untouched by the marks of a sheet drawn later."""
+    panels = record.get("panels", {})
     whole = all((row := panels.get(shot["id"])) and (folder / row["path"]).is_file()
                 and file_hash(folder, row["path"]) == row["sha256"] for shot in shots)
     return {shot["id"]: panels[shot["id"]] for shot in shots} if whole else None
 
 
 def keepable(folder, shots, state):
-    """After approval the drawn sheets stay while the plan still has the same shots in the same order."""
-    approved = approved_sheets(state)
-    return bool(approved) and all(
-        (row := approved.get(tuple(sheet["shots"]))) and (folder / row["path"]).is_file()
-        and file_hash(folder, row["path"]) == row["sha256"] for sheet in sketch_sheets(folder, shots))
+    """The bound sheet stays while the plan still has the same shots in the same order."""
+    return bool(bound_sketch(folder, shots, state))
 
 
 def cut_panels(folder, shots, sheets):
@@ -194,15 +211,20 @@ def guide(path):
             "Match its overall darkness and color strength, never brighter or more saturated.")
 
 
-def sketch_approved(shots, state):
+def sketch_approved(shots, state, folder=None):
+    """With the folder, the sheet must also carry the look the author approved last."""
     record = state.get("sketch")
     return bool(record and record["plan"] == plan_digest(shots, state)
-                and state.get("board_sketch", {}).get("sketch") == record)
+                and state.get("board_sketch", {}).get("sketch") == record
+                and (folder is None or not settings.look_first(state)
+                     or record.get("look") == look_hash(folder, state)))
 
 
 def verify_sketch(folder, shots, state):
     record = state.get("sketch", {})
     require(record.get("plan") == plan_digest(shots, state), "STALE_SKETCH: draw the storyboard sheet for the current plan")
+    require(not settings.look_first(state) or record.get("look") == look_hash(folder, state),
+            "STALE_SKETCH: the look changed after this sheet was drawn. Draw the sheet again from the references")
     for row in record["sheets"]:
         require(file_hash(folder, row["path"]) == row["sha256"], f"{row['path']} changed. Record the sketch again")
     for row in record.get("panels", {}).values():
@@ -215,6 +237,85 @@ STYLE_RUN = 5
 def phrases(text):
     found = re.findall(r"[^\W_]+", text.lower())
     return [" ".join(found[i:i+STYLE_RUN]) for i in range(len(found)-STYLE_RUN+1)]
+
+
+KINDS_UK = {"photo": "фото", "drawing": "малюнок", "painting": "живопис", "render": "3D-рендер",
+            "collage": "колаж"}
+
+
+def look_hash(folder, state):
+    """The look as the author approved it: the description and the pictures it was read from."""
+    style = read_json(folder, "style.json")
+    fields = ("image", "day", "night", "video", "taken", "shared", "spirit", "look_uk")
+    return fingerprint({key: style.get(key) for key in fields}, state.get("references", []))
+
+
+def look_card(folder, state):
+    """What the author reads before any picture is drawn: each reference, what is taken from it, and the sum."""
+    style = read_json(folder, "style.json")
+    rows = [dict(path=row["path"], kind=KINDS_UK[style["taken"][row["path"]]["kind"]],
+                 takes=style["taken"][row["path"]]["uk"]) for row in state["references"]]
+    return dict(references=rows, summary=style["look_uk"])
+
+
+def look_approved(folder, state):
+    return (not settings.look_first(state) or not state.get("references")
+            or state.get("look", {}).get("sha256") == look_hash(folder, state))
+
+
+def sketch_request(folder, shots, state, sheet):
+    """The whole request for one storyboard sheet. The references lead, the plan says what each panel shows."""
+    style = read_json(folder, "style.json")
+    rows = {row["id"]: row for row in board_summary(shots, state["config"])["rows"]}
+    by_id = {shot["id"]: shot for shot in shots}
+    lines = [f"One storyboard sheet with {len(sheet['shots'])} panels in reading order, left to right and top to "
+             f"bottom. Every panel has the {settings.ratio(state['config'])} proportions of the final frame and a "
+             "thin border."]
+    described = " ".join(full(style[name]) for name in ("image", "spirit") if style.get(name))
+    if state.get("references"):
+        lines.append("LOOK: The attached reference images are the only source of the look. Take from them the "
+                     "palette, the way color is laid, the shapes, the line, the texture and the amount of detail. "
+                     "All of them share: " + "; ".join(qa.clause(line) for line in style["shared"]) + ". " +
+                     described + " Never copy their subjects, lettering, logos or brand marks.")
+    else:
+        lines.append("LOOK: " + described)
+    lines.append("Rough in form and true in look: simple shapes without fine detail, in the final palette and "
+                 "rendering. No picture is more detailed or more realistic than the references.")
+    lines.append("PANELS:")
+    for number, name in enumerate(sheet["shots"], 1):
+        shot = by_id[name]
+        seen = view(shot, shots)
+        text = f"{number}. {name}: {full(rows[name]['what'])} View: {seen['framing']} framing, {seen['angle']} angle."
+        if shot["kind"] == "clip" and "source" not in shot:
+            text += " Ends: " + full(shot["end"])
+        if shot.get("light") and style.get(shot["light"]):
+            text += " Light: " + full(style[shot["light"]])
+        if shot.get("fixes"):
+            text += " Corrections: " + " ".join(map(full, shot["fixes"]))
+        lines.append(text)
+    lines.append("Give each moving thing one thin plain arrow in its direction, and each panel a small number. "
+                 "No captions, titles or any other text.")
+    return "\n".join(lines)
+
+
+def check_sketch_request(folder, shots, state, sheet, path):
+    """The saved request of a drawn sheet: composed by the code and sent with every reference."""
+    name = f"prompts/{Path(path).stem}.json"
+    require((folder / name).is_file(), f"Save the request sent for {path} as {name}: "
+            '{"prompt": "...", "attach": ["..."]}')
+    request = read_json(folder, name)
+    require(isinstance(request, dict) and qa.detail(request.get("prompt")) and isinstance(request.get("attach"), list)
+            and all(isinstance(f, str) for f in request["attach"]), f"{name}: record prompt and attach")
+    missing = [row["path"] for row in state.get("references", []) if row["path"] not in request["attach"]]
+    require(not missing, f"{path}: NO_REFERENCE drawn without {', '.join(missing)}. The references lead the look, "
+            "so every one of them is attached to the sketch request")
+    found = own_versions(Path(path).stem, request["attach"])
+    require(not found, f"{path}: draw again from the references, not over {', '.join(found)}")
+    expected = sketch_request(folder, shots, state, sheet)
+    require(" ".join(request["prompt"].split()) == " ".join(expected.split()),
+            f"{path}: PROMPT_EDITED the saved request differs from the one next composes. Put a remark about the "
+            "look into style.json, about one panel into that shot's fixes, about the content into the plan, "
+            "then send the composed request as it is")
 
 
 def check_look(root, folder, state):
@@ -239,8 +340,25 @@ def check_look(root, folder, state):
         taken = style.get("taken")
         for row in state.get("references", []):
             require(file_hash(folder, row["path"]) == row["sha256"], f"{row['path']} changed. Keep the author's file")
-            require(isinstance(taken, dict) and qa.english(taken.get(row["path"])),
-                    f"Open {row['path']} and say in style.json taken what the look takes from it, in English")
+            note = taken.get(row["path"]) if isinstance(taken, dict) else None
+            if settings.look_first(state):
+                require(isinstance(note, dict) and note.get("kind") in KINDS_UK and qa.english(note.get("takes"))
+                        and elements.ukrainian(note.get("uk")),
+                        f"Open {row['path']} and describe it in style.json taken as an object: kind "
+                        f"({', '.join(KINDS_UK)}), takes in English (palette, shapes, line, texture, amount of detail, "
+                        "composition) and uk, one Ukrainian line for the author. Describe what is visible, "
+                        "not what the brief says")
+            else:
+                require(qa.english(note),
+                        f"Open {row['path']} and say in style.json taken what the look takes from it, in English")
+        if settings.look_first(state):
+            shared = style.get("shared")
+            require(isinstance(shared, list) and len(shared) >= 3 and all(qa.english(line) for line in shared)
+                    and len({elements.plain(line) for line in shared}) == len(shared),
+                    "List in style.json shared at least three visible traits that every reference shows, in English: "
+                    "how color is laid, how shapes are drawn, how much detail, how the frame is composed. "
+                    "They lead every request. Words about the look in the brief only choose among what the "
+                    "references show and never add a look that none of them has")
         require(qa.english(style.get("spirit")),
                 "Describe in style.json spirit, in English, the common mood of all the references: "
                 "what the pictures feel like and what they never do")
@@ -308,6 +426,8 @@ def media_hash(folder, shot, state, cards, key):
         end = [shot["end"], shot["map"], state["approvals"].get(shot["id"]+"-start", {}).get("sha256")]
     own = panel(folder, shot, state)
     drawn = [shot.get("fixes"), style.get("spirit")] if settings.living(state) else []
+    if settings.look_first(state):
+        drawn.append(style.get("shared"))
     return fingerprint({k: shot.get(k) for k in fields}, view, paths, refs, cards.get("@style"),
                        style["image"], style[shot["light"]], state["config"]["output"], state["topic"], end,
                        *([file_hash(folder, own)] if own else []), *drawn)
@@ -320,7 +440,7 @@ def verify_plan(root, folder, shots, state, key=None):
         require(state["board"].get(name, {}).get("sha256") == digest, f"{name}: missing or stale plan")
     if settings.strict(state):
         check_look(root, folder, state)
-        require(sketch_approved(shots, state), "Missing or stale storyboard sketch approval")
+        require(sketch_approved(shots, state, folder), "Missing or stale storyboard sketch approval")
     if key is None or key.endswith("-clip"):
         return bindings(root, folder, shots, state)
     waiting = {}
@@ -457,7 +577,10 @@ def frame_request(folder, shot, state, identity, own, key):
     if own:
         # The sheet is the only picture drawn from the author's references, so its panel carries their look.
         lines.append("PANEL: " + guide(own) + " Keep its palette, line character and texture.")
-    lines.append("LOOK: " + " ".join(full(style[name]) for name in ("image", shot["light"], "spirit") if style.get(name)))
+    shared = style.get("shared") if settings.look_first(state) else None
+    lines.append("LOOK: " + ("Every picture of this video shares: " + "; ".join(map(qa.clause, shared)) + ". "
+                             if shared else "")
+                 + " ".join(full(style[name]) for name in ("image", shot["light"], "spirit") if style.get(name)))
     lines.append(CLEAN)
     return "\n".join(lines)
 
@@ -771,6 +894,10 @@ def accept(root, folder, shots, state, target, actor, words):
     story = story_hash(folder)
     if target == "story":
         state["story"] = dict(choice, sha256=story)
+    elif target == "look":
+        require(settings.look_first(state) and state.get("references"), "This episode has no look to approve")
+        check_look(root, folder, state)
+        state["look"] = dict(choice, sha256=look_hash(folder, state))
     elif target == "board":
         require(state.get("story", {}).get("sha256") == story, "Accept story first")
         hashes = plan_hashes(folder, shots, state)
@@ -1027,6 +1154,30 @@ def board_summary(shots, config):
     return dict(result, totals=totals, rows=rows)
 
 
+WITH_SKETCH = ("Show this whole storyboard from status together with every sketch sheet, "
+               "also a redrawn, rejected or kept one. Never show a sheet alone.")
+
+
+def storyboard(folder, shots, state, sketched=True):
+    """What the author reads beside every sketch sheet: shots, views, motion, frames, elements and objects."""
+    summary = board_summary(shots, state["config"])
+    if settings.strict(state):
+        extra = board_views(shots, state)
+        if sketched:
+            summary["sketches"] = [row["path"] for row in state["sketch"]["sheets"]]
+        summary["rows"] = [dict(row, **extra[row["id"]]) for row in summary["rows"]]
+        summary["with_sketch"] = WITH_SKETCH
+    if settings.element_tables(state):
+        summary["subjects"] = elements.subjects(shots, settings.living(state))
+    if settings.living(state):
+        summary["loose"] = elements.loose(shots)
+        summary["images"] = image_counts(shots)
+        look = read_json(folder, "style.json").get("look_uk")
+        if look:
+            summary["look"] = look
+    return summary
+
+
 def image_counts(shots):
     """Pictures the plan will ask for: start frames, end frames and master views of the exact objects."""
     keys = [key for shot in shots for key in slots(shot)]
@@ -1045,7 +1196,7 @@ def next_action(root, folder, state, shots):
         human = name in ("blocked", "ask_reference", "accept_masters") or (
             name == "accept_image" and settings.author_images(state)) or (name.startswith("accept_") and (
             state["mode"] == "guided" or (state["mode"] == "assisted" and
-            name in ("accept_story", "accept_board", "accept_draft", "accept_final"))))
+            name in ("accept_story", "accept_look", "accept_board", "accept_draft", "accept_final"))))
         return dict(episode=folder.name, stage=stage, action=name, slot=slot,
                     who="user" if human else "agent", why=reason,
                     read=["workflow/" + f + ".md" for f in files],
@@ -1062,41 +1213,44 @@ def next_action(root, folder, state, shots):
             check_look(root, folder, state)
         except (ValueError, TypeError, KeyError, OSError, AttributeError) as error:
             return action("board", "write_style", str(error), ["board"])
+        if not look_approved(folder, state):
+            return action("board", "accept_look", "Show every reference with what the look takes from it and the "
+                          "summary, then ask the author whether this is the look. Nothing is drawn before the yes",
+                          ["board"], look=look_card(folder, state))
     try:
         hashes = plan_hashes(folder, shots, state)
     except (ValueError, TypeError, KeyError, OSError, AttributeError) as error:
         return action("board", "write_board", str(error), ["board", "motion"])
     pending = [k for k, v in hashes.items() if state["board"].get(k, {}).get("sha256") != v]
-    if strict and not sketch_approved(shots, state):
+    if strict and not sketch_approved(shots, state, folder):
         try:
             verify_sketch(folder, shots, state)
         except (ValueError, OSError) as error:
+            # The author reads the storyboard with every sheet, so it is ready before the sheet is drawn.
+            board = storyboard(folder, shots, state, sketched=False)
             if settings.living(state) and keepable(folder, shots, state):
-                return action("board", "keep_sketch", "The plan changed and shows the same shots, so the approved "
-                              "sketch stays. Run sketch ID --keep, then show the board again. Draw a new sheet only "
-                              "if the author asks for one", ["board"])
+                return {**board, **action(
+                    "board", "keep_sketch", "The plan changed and shows the same shots, so the sketch the "
+                    "author has seen stays, approved or not. Run sketch ID --keep, then show the sheet with the "
+                    "new board. Draw a new sheet only if the author asks for one", ["board"])}
             anchor = read_json(folder, "style.json").get("anchor")
             look = [row["path"] for row in state.get("references", [])] if settings.living(state) else []
-            return action("board", "make_sketch", str(error), ["board", "usage"],
-                          sheets=list(sketch_sheets(folder, shots)), attach=look or ([anchor] if anchor else []))
+            sheets = list(sketch_sheets(folder, shots))
+            if settings.look_first(state):
+                for sheet in sheets:
+                    sheet.update(prompt=sketch_request(folder, shots, state, sheet),
+                                 request=f"prompts/{Path(sheet['path']).stem}.json")
+                board["send"] = ("Send each sheet's prompt exactly as it is with every file in attach, and save both "
+                                 "at request before the call. To change the result change style.json, the plan or a "
+                                 "shot's fixes, never the prompt")
+            return {**board, **action(
+                "board", "make_sketch", str(error), ["board", "usage"],
+                sheets=sheets, attach=look or ([anchor] if anchor else []))}
         pending = pending or list(hashes)
     if pending:
-        summary = board_summary(shots, state["config"])
-        if strict:
-            extra = board_views(shots, state)
-            summary["sketches"] = [row["path"] for row in state["sketch"]["sheets"]]
-            summary["rows"] = [dict(row, **extra[row["id"]]) for row in summary["rows"]]
-        if settings.element_tables(state):
-            summary["subjects"] = elements.subjects(shots, settings.living(state))
-        if settings.living(state):
-            summary["loose"] = elements.loose(shots)
-            summary["images"] = image_counts(shots)
-            look = read_json(folder, "style.json").get("look_uk")
-            if look:
-                summary["look"] = look
         task = action("board", "accept_board", "Review " + ", ".join(pending), ["board"],
                       pending[0], len(hashes)-len(pending), len(hashes))
-        return {**summary, **task}
+        return {**storyboard(folder, shots, state), **task}
     def reference(error):
         if strict and isinstance(error, continuity.NeedReference):
             return action("references", "ask_reference", str(error), ["masters"])
@@ -1171,10 +1325,11 @@ def next_action(root, folder, state, shots):
 
 
 LABELS = {
-    "limit_reached": "Чекати оновлення ліміту", "accept_masters": "Прийняти аркуш еталонів",
+    "limit_reached": "Ліміт майже вичерпано: чекати чи продовжити", "accept_masters": "Прийняти аркуш еталонів",
     "write_story": "Заповнити факти й сюжет", "accept_story": "Погодити сюжет",
     "write_style": "Описати вигляд із референсу", "make_sketch": "Намалювати ескіз розкадровки",
     "keep_sketch": "Залишити погоджений ескіз", "save_request": "Зберегти запит кадру",
+    "accept_look": "Погодити стиль за референсами",
     "ask_reference": "Попросити референс реального об’єкта",
     "write_board": "Підготувати розкадровку", "accept_board": "Погодити розкадровку",
     "make_reference": "Підготувати еталон або шар", "generate_image": "Створити кадр",
@@ -1188,22 +1343,27 @@ LABELS = {
 }
 
 
-def pause(task, low):
-    """Hand agent work back to the author while the account reserve is reached."""
+def pause(task, low, waived=None):
+    """Ask the author once the account reserve is reached. Their word to continue leaves only a warning."""
+    if waived:
+        return dict(task, limit=waived)
     if not low or task["who"] == "user" or task["action"] == "done":
         return task
-    return dict(task, action="limit_reached", who="user", why=low, resume=task["action"], read=["workflow/usage.md"])
+    return dict(task, action="limit_reached", who="user", resume=task["action"], read=["workflow/usage.md"],
+                why=low + ". Чекати оновлення чи працювати далі? Ваше «продовжуй» знімає зупинку")
 
 
 def status(task):
     p = task["progress"]
     who = "Автор" if task["who"] == "user" else "Агент"
     lines = [task["warning"]] if "warning" in task else []
-    if task["action"] == "accept_board":
+    if "limit" in task:
+        lines.append("⚠️ " + task["limit"])
+    if "rows" in task:
         lines.extend(f"{owner} · планів {counts['shots']} · {counts['seconds']:g} с"
                      for owner, counts in task["totals"].items())
         lines.extend("Ескіз · " + path for path in task.get("sketches", []))
-        detailed = "sketches" in task
+        detailed = any("view" in row for row in task["rows"])
         heads = ["План", "Що бачимо", *(["Ракурс", "Де опиниться"] if detailed else []), "Хто робить"]
         lines.extend(["| " + " | ".join(heads) + " |", "|" + "---|" * len(heads)])
         for row in task["rows"]:
@@ -1246,6 +1406,12 @@ def status(task):
             lines.extend(f"- {s['name']} · {', '.join(s['shots'])} · сторони: {'; '.join(s['sides'])} · {s['why']}"
                          for s in task["subjects"])
         lines.append("")
+    if task["action"] == "accept_look":
+        lines.extend(["Стиль за референсами", ""])
+        lines.extend(f"- {row['path']} · {row['kind']} · {' '.join(row['takes'].split())}"
+                     for row in task["look"]["references"])
+        lines.extend(["", "Разом · " + " ".join(task["look"]["summary"].split()), "",
+                      "Чи це той стиль? До вашого «так» нічого не малюється.", ""])
     if task["action"] in ("write_board", "write_style", "make_sketch", "keep_sketch", "save_request",
                           "ask_reference", "limit_reached"):
         lines.append(task["why"])

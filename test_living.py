@@ -210,6 +210,55 @@ class Living(unittest.TestCase):
             flow.review_slot(short.ROOT, self.folder, self.shots, self.state, "s01-start",
                              "media/s01-start-v02.png", "user", "+")
 
+    def test_the_storyboard_comes_with_every_sketch(self):
+        self.shots = [self.shot]
+        flow.save(self.folder / "shots.json", self.shots)
+        for name in ("facts.md", "concepts.md"):
+            (self.folder / name).write_text("A to B.")
+        flow.accept(short.ROOT, self.folder, self.shots, self.state, "story", "user", "+")
+        support.write_creative(self.folder, self.shots)
+        motion = "| s01 | 🟡 помірно | Вода в баку: бак порожній → бак повний до краю | Пара | лише стартовий |"
+        camera = "Камера s01 · нерухома · Камера стоїть, щоб око стежило лише за частинками."
+        def shown(step):
+            task = self.task()
+            self.assertEqual(task["action"], step)
+            self.assertIn("Never show a sheet alone", task["with_sketch"])
+            text = flow.status(task)
+            for line in (motion, camera, "| Елемент | Рух і напрямок | Ризик | Страховка |",
+                         "Кадрів до малювання · стартових 1 · кінцевих 0 · видів еталонів 0"):
+                self.assertIn(line, text)
+            return text
+
+        def change(**fields):
+            self.shots[0].update(fields)
+            flow.save(self.folder / "shots.json", self.shots)
+            support.write_creative(self.folder, self.shots)
+
+        def draw():
+            support.draw_sketch(self.folder, self.shots)
+            flow.record_sketch(short.ROOT, self.folder, self.shots, self.state)
+
+        # Before the first sheet exists.
+        self.assertNotIn("Ескіз ·", shown("make_sketch"))
+        draw()
+        self.assertIn("Ескіз · sketches/sheet-01-v01.png", shown("accept_board"))
+        # The author likes the picture and changes the plan before approving anything: the sheet stays.
+        change(hold=1)
+        shown("keep_sketch")
+        flow.record_sketch(short.ROOT, self.folder, self.shots, self.state, "")
+        self.assertIn("Ескіз · sketches/sheet-01-v01.png", shown("accept_board"))
+        # The author asks for a new drawing: the storyboard comes with the redrawn sheet too.
+        draw()
+        self.assertIn("Ескіз · sketches/sheet-01-v02.png", shown("accept_board"))
+        flow.accept(short.ROOT, self.folder, self.shots, self.state, "board", "user", "+")
+        # And with a sheet kept after approval.
+        change(end="The tank stands full and the steam has cleared.")
+        shown("keep_sketch")
+        # Other shots need a new drawing.
+        self.shots.append(dict(self.shots[0], id="s02", framing="close"))
+        change()
+        self.assertEqual(self.task()["action"], "make_sketch")
+
     def test_a_change_of_content_keeps_the_sketch_and_asks_the_board_again(self):
         self.plan([self.shot])
         self.shots[0]["end"] = "The tank stands full and the steam has cleared."
