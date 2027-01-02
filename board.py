@@ -132,11 +132,11 @@ def caption_lines(text, font, preset):
     return lines
 
 
-def set_caption(caption, folder, config, face, busy=()):
+def set_caption(caption, folder, config, face, busy=(), room=None):
     """Use the theme's looks. Older episodes keep the single caption panel."""
     font, preset = face
     if preset.get("looks") or any(key in caption for key in ("look", "place", "accent")):
-        return captions.compose(caption, folder, preset, config["safe_area"], busy)
+        return captions.compose(caption, folder, preset, config["safe_area"], busy, room)
     return dict(lines=caption_lines(caption["text"], font, preset))
 
 

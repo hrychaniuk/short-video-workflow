@@ -1,5 +1,12 @@
 # Changelog
 
+## Captions sit on the calm part of the picture
+
+- Until now a caption stood at the place written in the plan, whatever the picture showed, so it often covered the subject. Now the code measures every generated image right after the generation and keeps a map of where it is busy.
+- At render the caption keeps its planned place when the picture is calm there and otherwise moves to the calmest spot near it, always inside the safe area. A shot with a start and an end image counts both, and the final also counts six moments of the clip.
+- Nothing changes for the author and the agent does not open the images for it. Every episode with caption looks gets this, so an older draft is rendered again.
+- In new episodes (rules 6) the frame and sketch requests name the caption area and ask to keep it calm.
+
 ## References lead the look, and the usage reserve can be waived
 
 - The author's references are the main source of the look and the brief only adds to it. Each reference is described as what it is, a photo, a drawing, a painting, a render or a collage, with what the look takes from it, and the traits all of them share open every request. A word of the brief can choose among what the pictures show but cannot add a look that none of them has.

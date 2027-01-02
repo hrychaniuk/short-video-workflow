@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 import board
 import captions
@@ -518,6 +518,64 @@ class Gates(unittest.TestCase):
         self.assertEqual(self.setting("Пара", place="bottom-left", busy=[[900, 300, 50, 50]])["look"]["box"], hinted)
         moved = self.setting("Пара", place="bottom-left", busy=[hinted])["look"]["box"]
         self.assertEqual(captions.shared(moved, hinted), 0)
+
+    def test_the_caption_takes_the_calm_part_of_the_picture(self):
+        preset = qa.read_json(self.folder, "style.json")["typography"]
+        width, height = preset["canvas"]
+        area = self.state["config"]["safe_area"]
+        x, y, w, h = captions.zone(preset, area)
+        hinted = self.setting("Пара розкручує турбіну", place="bottom-left")["look"]["box"]
+
+        def picture(name, subject):
+            image = Image.new("RGB", (width // 2, height // 2), "#20242c")
+            draw = ImageDraw.Draw(image)
+            left, top, right, bottom = (round(v / 2) for v in subject)
+            for step in range(left, right, 14):
+                draw.rectangle([step, top, step + 6, bottom], fill="#e0662c")
+            image.save(self.folder / name)
+            return captions.measure_room(self.folder / name, preset)
+
+        def placed(room):
+            return captions.compose(dict(text="Пара розкручує турбіну", place="bottom-left"), self.folder, preset,
+                                    area, (), room)["look"]["box"]
+
+        # The subject lies under the hinted place: the caption moves to the calm part and stays in the safe area.
+        low = picture("low.png", [0, hinted[1] - 200, width, hinted[1] + hinted[3] + 200])
+        box = placed(low)
+        self.assertGreater(captions.cover(hinted, low), 0.4)
+        self.assertLess(captions.cover(box, low), captions.CLEAR)
+        self.assertTrue(x <= box[0] and y <= box[1] and box[0]+box[2] <= x+w and box[1]+box[3] <= y+h)
+        self.assertGreater(captions.cover(box, captions.marked(low, box, 5)), 0.5)
+        # A calm hinted place is kept exactly.
+        high = picture("high.png", [0, 0, width, y + 100])
+        self.assertEqual(placed(high), hinted)
+        # A clip is as busy as its busiest moment: six tiles of a contact sheet, the subject in one of them.
+        sheet = Image.new("RGB", (width // 2 * 3, height // 2 * 2), "#20242c")
+        with Image.open(self.folder / "low.png") as tile:
+            sheet.paste(tile, (width // 2 * 2, height // 2))
+        sheet.save(self.folder / "sheet.png")
+        self.assertEqual(captions.measure_room(self.folder / "sheet.png", preset, tiles=(3, 2)), low)
+        # The map is kept per generated file and measured again only for another file.
+        kept = captions.remember_room(self.folder, "s01-start", "a" * 64, preset, "low.png")
+        self.assertEqual((kept, captions.kept_room(self.folder, "s01-start", "a" * 64)), (low, low))
+        self.assertIsNone(captions.kept_room(self.folder, "s01-start", "b" * 64))
+        self.assertEqual(captions.shot_room(self.folder, [("s01-start", dict(sha256="a" * 64, path="high.png"))],
+                                            preset), low)
+        both = captions.shot_room(self.folder, [("s01-start", dict(sha256="a" * 64, path="low.png")),
+                                                ("s01-end", dict(sha256="c" * 64, path="high.png"))], preset)
+        self.assertGreater(captions.cover([x, y, w, 100], both), 0.4)
+        self.assertGreater(captions.cover(hinted, both), 0.4)
+
+    def test_every_generated_image_keeps_its_caption_room(self):
+        self.plan()
+        self.assertEqual(self.draw("s01-start")["action"], "accept_image")
+        self.assertFalse((self.folder / captions.ROOM).exists())
+        flow.compare(short.ROOT, self.folder, self.shots, self.state, "s01-start")
+        rooms = qa.read_json(self.folder, captions.ROOM)
+        self.assertEqual(rooms["s01-start"]["sha256"], flow.file_hash(self.folder, flow.current(self.folder, "s01-start")))
+        (self.folder / captions.ROOM).unlink()
+        self.approve("s01-start")
+        self.assertEqual(list(qa.read_json(self.folder, captions.ROOM)), ["s01-start"])
 
     def test_reviewed_subjects_push_the_caption_away(self):
         self.approve_first()

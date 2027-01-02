@@ -1,8 +1,13 @@
-"""Set captions in the looks of the episode theme. The agent hints a place, the code finds the exact box."""
+"""Set captions in the looks of the episode theme. The agent hints a place, the code finds the exact box.
+
+After every generated image the code measures where the picture is busy and keeps that map in room.json.
+The caption then takes the calmest spot near the hinted place, so it never covers the subject.
+"""
+import json
 import math
 import re
 
-from PIL import Image, ImageFont
+from PIL import Image, ImageChops, ImageFilter, ImageFont, ImageOps
 
 import measure
 import quality as qa
@@ -15,6 +20,15 @@ LINE_HEIGHT = 1.12
 SHORT_WORD = 3
 MAX_ROWS = 3
 CONTRAST = dict(color=4.5, accent=3)
+# The picture is measured in cells of this many canvas pixels, each 0 (calm) to 9 (busy).
+CELL = 60
+DETAIL = 4
+ROOM = "room.json"
+ROOM_VERSION = 1
+# A hinted place this calm is kept as it is. Moving across the whole safe area costs as much as FAR of cover.
+CLEAR = 0.12
+FAR = 0.15
+STEP = 30
 
 
 def luminance(color):
@@ -130,6 +144,22 @@ def set_rows(caption, look, folder, preset, width):
     return rows
 
 
+def planned_places(shot, preset):
+    """Where the plan hints the captions of a shot, in words for an image request."""
+    looks = preset.get("looks") or {}
+    rows = {"top": "in the upper part", "middle": "across the middle", "bottom": "just below the middle"}
+    columns = {"left": " on the left", "center": "", "right": " on the right"}
+    found = []
+    for caption in shot.get("captions") or []:
+        look = looks.get(caption.get("look", "line"))
+        place = caption.get("place", look["place"] if look else None)
+        if place in PLACES:
+            row, column = place.split("-")
+            if rows[row] + columns[column] not in found:
+                found.append(rows[row] + columns[column])
+    return found
+
+
 def zone(preset, area):
     """The safe area on the preset canvas, with the theme's own left margin."""
     width, height = preset["canvas"]
@@ -148,16 +178,125 @@ def shared(a, b):
             max(0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])))
 
 
-def best_place(hint, size, area, busy):
-    """Keep the hinted place when it is clear. Otherwise take the nearest place that covers the least."""
+def spread(layer):
+    """Stretch a gray layer so that its strongest twentieth reaches white."""
+    histogram, seen = layer.histogram(), 0
+    top = next(level for level in range(255, -1, -1) if (seen := seen + histogram[level]) * 20 >= sum(histogram))
+    scale = 255 / max(top, 24)
+    return layer.point(lambda value: min(255, round(value * scale)))
+
+
+def measure_room(path, preset, tiles=(1, 1)):
+    """Where the picture is busy: strong shapes and color that stands out from the rest. Rows of digits 0-9.
+
+    A clip is measured on its contact sheet: every tile is one moment, and a cell is as busy as its busiest moment.
+    """
+    with Image.open(path) as image:
+        picture = image.convert("RGB")
+    across, down = tiles
+    width, height = picture.width // across, picture.height // down
+    maps = [measure_tile(picture.crop((x * width, y * height, (x + 1) * width, (y + 1) * height)), preset)
+            for y in range(down) for x in range(across)]
+    return ["".join(max(cells) for cells in zip(*rows)) for rows in zip(*maps)]
+
+
+def measure_tile(picture, preset):
+    columns, rows = (math.ceil(side / CELL) for side in preset["canvas"])
+    small = picture.resize((columns * DETAIL, rows * DETAIL), Image.LANCZOS)
+    edges = small.convert("L").filter(ImageFilter.FIND_EDGES)
+    edges = ImageOps.expand(edges.crop((1, 1, small.width - 1, small.height - 1)), 1, 0)
+    usual = tuple(sorted(band.tobytes())[small.width * small.height // 2] for band in small.split())
+    stands_out = ImageChops.difference(small, Image.new("RGB", small.size, usual)).convert("L")
+    busy = ImageChops.lighter(spread(edges), spread(stands_out).point(lambda value: round(value * 0.7)))
+    cells = busy.filter(ImageFilter.GaussianBlur(DETAIL / 2)).resize((columns, rows), Image.BOX)
+    values = cells.tobytes()
+    return ["".join(str(min(9, value * 10 // 256)) for value in values[row * columns:(row + 1) * columns])
+            for row in range(rows)]
+
+
+def rooms(folder):
+    record = folder / ROOM
+    if record.is_symlink():
+        raise ValueError("Expected a local room file")
+    return json.loads(record.read_text(encoding="utf8")) if record.is_file() else {}
+
+
+def kept_room(folder, slot, sha256):
+    """The stored map of exactly this file, or nothing."""
+    found = rooms(folder).get(slot, {})
+    return found["cells"] if found.get("sha256") == sha256 and found.get("version") == ROOM_VERSION else None
+
+
+def remember_room(folder, slot, sha256, preset, measured, tiles=(1, 1)):
+    """Keep the map of one generated picture or clip. Called right after the generation and again at approval.
+
+    slot is the image or clip slot, sha256 the generated file, measured the picture to read: the image itself,
+    or the contact sheet of a clip with its tiles.
+    """
+    if not preset.get("looks"):
+        return None
+    cells = kept_room(folder, slot, sha256)
+    if cells is None:
+        cells = measure_room(qa.local(folder, measured), preset, tiles)
+        found = rooms(folder)
+        found[slot] = dict(sha256=sha256, version=ROOM_VERSION, cells=cells)
+        (folder / ROOM).write_text(json.dumps(found, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
+    return cells
+
+
+def shot_room(folder, pictures, preset, clip=None):
+    """One map for a shot: every approved picture of it counts, the start, the end and the stored clip moments."""
+    if not preset.get("looks"):
+        return None
+    maps = [kept_room(folder, slot, choice["sha256"]) or measure_room(qa.local(folder, choice["path"]), preset)
+            for slot, choice in pictures]
+    moving = kept_room(folder, *clip) if clip else None
+    if moving:
+        maps.append(moving)
+    if not maps:
+        return None
+    return ["".join(max(cells) for cells in zip(*rows)) for rows in zip(*maps)]
+
+
+def marked(room, box, level):
+    """The same map with the cells under a box at least this busy."""
+    x, y, w, h = box
+    rows = range(max(0, int(y // CELL)), min(len(room), math.ceil((y + h) / CELL)))
+    columns = range(max(0, int(x // CELL)), min(len(room[0]), math.ceil((x + w) / CELL)))
+    return ["".join(max(cell, str(level)) if r in rows and c in columns else cell for c, cell in enumerate(line))
+            for r, line in enumerate(room)]
+
+
+def cover(box, room):
+    """How busy the picture is under a box, 0 to 1."""
+    x, y, w, h = box
+    total = area = 0
+    for row in range(max(0, int(y // CELL)), min(len(room), math.ceil((y + h) / CELL))):
+        for column in range(max(0, int(x // CELL)), min(len(room[0]), math.ceil((x + w) / CELL))):
+            part = shared(box, [column * CELL, row * CELL, CELL, CELL])
+            total += part * int(room[row][column])
+            area += part
+    return total / (9 * area) if area else 0
+
+
+def best_place(hint, size, area, busy, room=None):
+    """Keep the hinted place when it is clear. Otherwise take the calmest spot near it."""
     start = position(hint, size, area)
-    def cost(place):
-        box = position(place, size, area)
-        return sum(shared(box, other) for other in busy), abs(box[0]-start[0]) + abs(box[1]-start[1])
-    return position(min(PLACES, key=cost), size, area)
+    reach = math.hypot(area[2], area[3]) or 1
+    def cost(box):
+        marked = sum(shared(box, other) for other in busy) / (box[2] * box[3])
+        return (marked, (cover(box, room) if room else 0) + FAR * math.hypot(box[0]-start[0], box[1]-start[1]) / reach)
+    if not any(shared(start, other) for other in busy) and (not room or cover(start, room) <= CLEAR):
+        return start
+    boxes = [position(place, size, area) for place in PLACES]
+    if room:
+        # Slide down the three columns in small steps: the calm spot is rarely exactly on a named place.
+        tops = range(0, max(1, round(area[3] - size[1]) + 1), STEP)
+        boxes += [[position(f"top-{column}", size, area)[0], area[1] + top, *size] for column in COLUMNS for top in tops]
+    return min(boxes, key=cost)
 
 
-def compose(caption, folder, preset, area, busy=()):
+def compose(caption, folder, preset, area, busy=(), room=None):
     """Lines, exact box and style of one cue in canvas pixels."""
     looks = preset.get("looks")
     extra = [key for key in ("look", "place", "accent") if key in caption]
@@ -179,7 +318,7 @@ def compose(caption, folder, preset, area, busy=()):
     dx, dy = size[1]*lean/2, size[0]*lean/2
     region = [region[0] + dx, region[1] + dy, region[2] - 2*dx - shadow, region[3] - 2*dy - shadow]
     require(size[0] <= region[2] and size[1] <= region[3], "Caption does not fit the safe area. Shorten it")
-    box = best_place(place, size, region, busy)
+    box = best_place(place, size, region, busy, room)
     style = dict(color=look["color"], accent=look["accent"], align=look["align"], tilt=look.get("tilt"),
                  outline=look.get("outline"), frame=frame)
     return dict(lines=[row["text"] for row in rows],

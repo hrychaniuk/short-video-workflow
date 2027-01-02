@@ -14,6 +14,10 @@ from quality import require
 import typography
 
 
+# Room for the draft label of a clip, in canvas pixels.
+LABEL = (280, 110)
+
+
 def remotion(root, *args):
     require((root / "node_modules/.bin/remotion").is_file(), "Install locked dependencies with npm ci")
     command = ["npx", "--no-install", "remotion", *map(str, args)]
@@ -80,6 +84,9 @@ def sheet(root, folder, shots, state, key):
         remotion(root, "still", entry, "ClipSheet", work / "sheet.png", "--public-dir="+str(public))
         (work / "sheet.png").replace(dest)
     require(task["sha256"] == flow.file_hash(folder, task["path"]), "Clip changed during inspection")
+    # The six moments of the sheet show where the clip is busy, so the final captions stay off the moving subject.
+    captions.remember_room(folder, key, task["sha256"], qa.read_json(folder, "style.json")["typography"],
+                           str(dest.relative_to(folder)), tiles=(3, 2))
     state.setdefault("sheets", {})[key] = dict(sha256=task["sha256"], plan=task["plan"],
         path=str(dest.relative_to(folder)), digest=qa.digest(dest.read_bytes()))
     flow.save(folder / "state.json", state)
@@ -157,10 +164,24 @@ def timeline(root, folder, shots, state, cards, target, publish):
         motion = sh.get("motion", "zoom")
         busy = (captions.busy_boxes(folder, sh.get("source", name) + "-start", preset)
                 if preset.get("looks") and sh["kind"] != "graphic" else [])
+        room = None
+        if sh["kind"] != "graphic":
+            first = originals[sh["source"]] if "source" in sh else sh
+            moving = first["id"] + "-clip"
+            room = captions.shot_room(
+                folder, [(key, state["approvals"][key]) for key in flow.slots(first) if key in state["approvals"]],
+                preset, (moving, state["approvals"][moving]["sha256"])
+                if sh["kind"] == "clip" and target == "final" and moving in state["approvals"] else None)
+            if room and sh["kind"] == "clip" and target == "draft":
+                # The draft label of a clip stands in the top right corner of the safe area. It counts as
+                # half busy: a caption avoids it where it can but never covers the subject to do so.
+                wide, high = preset["canvas"]
+                room = captions.marked(room, [wide * (1 - config["safe_area"]["right"]) - LABEL[0],
+                                              high * config["safe_area"]["top"], *LABEL], 5)
         row = dict(id=name, start=cursor, frames=length, kind=sh["kind"], props=sh.get("props", {}),
                    transition=sh.get("transition","cut"), layers=[], playback=[],
                    motion=motion if isinstance(motion,dict) else {"kind":motion},
-                   captions=[dict(**timed(c,fps,length), **board.set_caption(c, folder, config, face, busy))
+                   captions=[dict(**timed(c,fps,length), **board.set_caption(c, folder, config, face, busy, room))
                              for c in sh["captions"]],
                    overlays=[dict(**timed(o,fps,length), scene=o["scene"], props=o["props"])
                              for o in sh.get("overlays",[])])

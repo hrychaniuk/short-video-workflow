@@ -292,6 +292,9 @@ def sketch_request(folder, shots, state, sheet):
             text += " Light: " + full(style[shot["light"]])
         if shot.get("fixes"):
             text += " Corrections: " + " ".join(map(full, shot["fixes"]))
+        places = captions.planned_places(shot, style["typography"]) if shot["kind"] != "graphic" else []
+        if places:
+            text += " Calm area for a caption, without the subject: " + " and ".join(places) + "."
         lines.append(text)
     lines.append("Give each moving thing one thin plain arrow in its direction, and each panel a small number. "
                  "No captions, titles or any other text.")
@@ -577,6 +580,11 @@ def frame_request(folder, shot, state, identity, own, key):
     if own:
         # The sheet is the only picture drawn from the author's references, so its panel carries their look.
         lines.append("PANEL: " + guide(own) + " Keep its palette, line character and texture.")
+    places = captions.planned_places(shot, style["typography"]) if settings.look_first(state) else []
+    if places:
+        lines.append("CAPTION: leave a calm area " + " and ".join(places) + " of the frame, about a tenth of its "
+                     "height and two thirds of its width, free of the subject, of what moves and of fine detail. "
+                     "A caption sits there.")
     shared = style.get("shared") if settings.look_first(state) else None
     lines.append("LOOK: " + ("Every picture of this video shares: " + "; ".join(map(qa.clause, shared)) + ". "
                              if shared else "")
@@ -641,6 +649,8 @@ def compare(root, folder, shots, state, key):
     require(key in slots(shot), "Expected image slot")
     path = current(folder, key)
     require(path, f"{key}: file required")
+    # Right after the generation: measure where the picture is busy, so that the captions know their place.
+    captions.remember_room(folder, key, file_hash(folder, path), read_json(folder, "style.json")["typography"], path)
     name = reference_image(folder, shot, key, state, cards)
     own = panel(folder, shot, state) if settings.strict(state) else None
     require(name or own, "No reference yet. Show the image alone")
@@ -768,6 +778,9 @@ def review_slot(root, folder, shots, state, key, path, actor=None, words=None, r
             require(state["prepared"].get(key) == version["plan"], f"{key}: prepare the reference packet first")
         note = evidence(folder, sh, key, state, cards, version)
         choice = qa.decision(state, "frame", actor, words)
+        if not key.endswith("-clip"):
+            # The place for the captions is known from the moment the picture exists.
+            captions.remember_room(folder, key, version["sha256"], read_json(folder, "style.json")["typography"], path)
         state["approved"][key] = path
         state["approvals"][key] = dict(choice, **version, evidence=note)
         if settings.strict(state) and not key.endswith("-clip"):
@@ -810,6 +823,10 @@ def render_input(root, folder, shots, state, cards, target):
     preset = style["typography"]
     if preset.get("looks"):
         assets["captions"] = [captions.busy_boxes(folder, key, preset) for sh in shots for key in slots(sh)]
+        # Captions take the calm part of each picture. In the final the stored clip moments count too.
+        assets["room"] = [captions.ROOM_VERSION, *(
+            captions.kept_room(folder, key, state["approvals"][key]["sha256"])
+            for key in (clip_slots(shots) if target == "final" else []))]
     for path in sorted((root / "remotion").rglob("*.ts*")):
         assets[str(path.relative_to(root))] = qa.digest(path.read_bytes())
     return fingerprint(target, state["config"], style, cards, assets,
