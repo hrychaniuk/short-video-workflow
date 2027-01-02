@@ -114,9 +114,10 @@ class Gates(unittest.TestCase):
                 board.validate([dict(self.shots[0], **change)], self.state)
 
     def test_dropped_camera_move_must_be_declared(self):
-        move = dict(kind="push", direction="inward", target="the cup", basis="Same image", coverage="visible-only")
+        move = dict(kind="push", direction="inward", target="the cup", basis="Same image", coverage="visible-only",
+                    ends_on="the cup filling the frame", **{"from": "a wide view of the table"})
         moving = dict(self.shots[0], move=move)
-        moving["camera"] = qa.camera(moving)
+        moving["camera"] = qa.camera(moving, True)
         still = moving["elements"]
         moving["elements"] = [dict(row, type="camera_move", direction="вперед до чашки", quote="Push in")
                               if row["group"] == "camera" else row for row in still]

@@ -35,6 +35,18 @@
     "C": "",
     "D": "Fresh fine particles enter at the top and exit at the bottom."
   },
+  "beats": [
+    {
+      "from": 0,
+      "to": 1,
+      "text": "The first particles enter at the top"
+    },
+    {
+      "from": 1,
+      "to": 6,
+      "text": "Particles keep crossing the field and exit at the bottom"
+    }
+  ],
   "end": "The disc remains visible.",
   "end_image": false,
   "risk": "low",

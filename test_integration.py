@@ -131,6 +131,18 @@ class Integration(unittest.TestCase):
             draft = self.build("draft")
             self.assertIn("placeholder", draft["shots"][1])
             self.assert_task("make_clip")
+            # The handoff accepts only the prompt that build prints, with its timed beats.
+            clip = self.shots[1]
+            clip["video_prompt"] = "prompts/s02-video-v01.txt"
+            video = short.build(clip, short.load(self.folder/"style.json"), self.state, True).split("\nVIDEO\n")[1]
+            (self.folder/clip["video_prompt"]).write_text(video)
+            self.assertIn("TIMING: 0 to 1 s: The first particles enter at the top.", video)
+            files, guide = short.collect(self.folder, self.shots, self.state)
+            self.assertIn("s02-motion.txt", [name for _, name in files])
+            self.assertTrue(any("delete the SOUND line" in line for line in guide))
+            (self.folder/clip["video_prompt"]).write_text(video.replace("TIMING:", "ORDER:"))
+            with self.assertRaisesRegex(ValueError, "Rebuild the prompt"):
+                short.collect(self.folder, self.shots, self.state)
             self.mock_clip = "clips/s02-clip-v01.fixture"
             (self.folder/self.mock_clip).write_text("stub")
             task = self.assert_task("inspect_clip")

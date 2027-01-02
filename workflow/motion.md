@@ -6,7 +6,18 @@ Plan the movement after the story is chosen and before composing stills. This is
 
 For each recurring subject, record a canonical reference, visible faces, fixed proportions, landmark counts and unknown sides. Trace opening, intermediate and final sightlines. A single photograph cannot establish unseen geometry. Even a small orbit can reveal unknown surfaces. Require consistent views covering the entire path or a verified 3D model for an orbit, reverse view or rotation of the subject. A second invented angle does not count. Verify model renders against the master. Check whether each promised manual action can be shown within its time budget.
 
-If unsupported, flag the shot. Obtain the missing master or reference first. If that is impossible choose a verified crop, cut or fixed view and declare it in simplified. A fixed camera has move.kind locked and camera "Locked.". For other moves set move.kind (push, pull, pan, tilt, track, orbit, reverse or rise), direction, target, coverage and basis. Only push, pull, pan and tilt confined to the verified image may use visible-only. All other moves require multi-view coverage. Document actual sources and landmarks throughout. Use the exact camera line computed by quality.camera. Check the declared type against the intended route.
+If unsupported, flag the shot. Obtain the missing master or reference first. If that is impossible choose a verified crop, cut or fixed view and declare it in simplified. A fixed camera has move.kind locked and camera "Locked.". For other moves set move.kind (push, pull, pan, tilt, track, orbit, reverse or rise), direction, target, coverage, basis, from and ends_on. Document actual sources and landmarks throughout. Use the exact camera line that next prints. Check the declared type against the intended route.
+
+Every move except a push brings something new into view. The generator invents whatever nobody has drawn. State in move.coverage what proves the new part, and the code refuses a move without it:
+
+| coverage | Allowed for | What must exist |
+|---|---|---|
+| visible-only | push | Nothing. The move stays inside the start image. |
+| background | pan, tilt | move.enters, one Ukrainian line for the author: what the generator will draw beyond the frame edge. Use it only for more of the same surroundings, never for a part of a subject. |
+| end-frame | pan, tilt, pull | end_image true. The destination is drawn and approved. A pull always needs it. Otherwise plan a push from the wide view and replay it reversed when the action is reversible. |
+| multi-view | track, rise, orbit, reverse, also push, pan and tilt | move.around names the subject in uses that the camera travels around, along or over. Its views need change viewpoint and a route of at least three reviewed master views. |
+
+An orbit states move.arc_deg. Above 90 degrees, and for every reverse, also draw the end image. Keep an orbit that starts from one still to about 30 degrees. This limit comes from practitioner reports, not from our own clips, so log the result in attempts.md. Never drop a subject from uses or call it absent to pass this check. A real building, vehicle or device is a subject, and its unseen side needs a reference from the author.
 
 Read workflow/map.md when assigning groups. Start from cuts. A match uses the same file across adjacent shots. A continuation needs the actual last rendered frame and cannot follow D. Trim an initial transient only if necessary.
 

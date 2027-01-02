@@ -151,7 +151,16 @@ def references(root, folder, shots, strict=True):
     return result
 
 
-def camera(shot):
+def english(value):
+    return detail(value) and not re.search(r"[\u0400-\u04ff]", value)
+
+
+def clause(text):
+    return text.strip().rstrip(". ")
+
+
+def camera(shot, detailed=False):
+    """The exact camera line. Detailed is for episodes that prove what each move brings into view."""
     move = shot.get("move", {})
     kind = move.get("kind")
     if kind == "locked":
@@ -159,9 +168,66 @@ def camera(shot):
     require(kind in MOVES, f"{shot['id']}: specify move.kind")
     require(all(detail(move.get(k)) for k in ("direction", "target", "basis")),
             f"{shot['id']}: document direction, target and coverage basis")
+    if detailed:
+        return camera_route(shot, move, kind)
     allowed = ("visible-only", "multi-view") if kind in ("push", "pull", "pan", "tilt") else ("multi-view",)
     require(move.get("coverage") in allowed, f"{shot['id']}: unsupported view, need {allowed}")
     return f"{MOVES[kind]} {move['direction']} to {move['target']}."
+
+
+# What proves the part of the scene that a move brings into view. Only a push stays inside the start image.
+PROOF = {
+    "push": ("visible-only", "multi-view"),
+    "pan": ("background", "end-frame", "multi-view"),
+    "tilt": ("background", "end-frame", "multi-view"),
+    "pull": ("end-frame",),
+    "track": ("multi-view",),
+    "rise": ("multi-view",),
+    "orbit": ("multi-view",),
+    "reverse": ("multi-view",),
+}
+OPEN_ARC = 90
+
+
+def camera_route(shot, move, kind):
+    """Refuse a move whose destination nobody has seen, then describe the whole route for the generator."""
+    name, proof = shot["id"], move.get("coverage")
+    require(proof in PROOF[kind],
+            f"{name}: UNSEEN_VIEW a {kind} needs coverage {' or '.join(PROOF[kind])}. "
+            "Every move except a push brings something new into view")
+    drawn_end = shot.get("end_image") is True
+    if proof == "end-frame":
+        require(drawn_end, f"{name}: UNSEEN_VIEW coverage end-frame needs end_image true, so the destination "
+                "is drawn and approved. Or plan a push from the wide view and replay it reversed")
+    elif proof == "background":
+        enters = move.get("enters")
+        require(detail(enters) and re.search(r"[а-яіїєґ]", enters, re.I),
+                f"{name}: UNSEEN_VIEW say in move.enters, in Ukrainian, what Flow will draw beyond the frame edge")
+    elif proof == "multi-view":
+        plan = (shot.get("views") or {}).get(move.get("around"))
+        route = plan.get("route") if isinstance(plan, dict) else None
+        require(move.get("around") in shot.get("uses", []) and isinstance(route, list) and len(route) >= 3
+                and plan.get("change") == "viewpoint",
+                f"{name}: UNSEEN_VIEW name in move.around the subject from uses whose masters cover the route. "
+                "Its views need change viewpoint and at least three master views. "
+                "Without them get the reference first or simplify the move")
+    line = f"{MOVES[kind]} {clause(move['direction'])} to {clause(move['target'])}"
+    if kind == "orbit":
+        arc = move.get("arc_deg")
+        require(settings.number(arc) and 0 < arc <= 360, f"{name}: give the orbit arc in move.arc_deg, 1 to 360")
+        require(arc <= OPEN_ARC or drawn_end,
+                f"{name}: UNSEEN_VIEW an orbit above {OPEN_ARC} degrees needs end_image true. "
+                "Draw the far view or shorten the arc")
+        line += f", an arc of {arc:g} degrees with the subject centered"
+    require(kind != "reverse" or drawn_end,
+            f"{name}: UNSEEN_VIEW a reverse angle needs end_image true. Draw the opposite view or use a cut")
+    for key, lead in (("height", ", "), ("passes", ", passing ")):
+        if key in move:
+            require(english(move[key]), f"{name}: move.{key} needs English text")
+            line += lead + clause(move[key])
+    require(english(move.get("from")) and english(move.get("ends_on")),
+            f"{name}: describe the opening view in move.from and the final framing in move.ends_on, in English")
+    return f"Opens on {clause(move['from'])}. {line}. Ends on {clause(move['ends_on'])}."
 
 
 def questions(shot):

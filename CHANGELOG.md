@@ -1,5 +1,15 @@
 # Changelog
 
+## Timed clip prompts and proven camera moves
+
+- The clip prompt now lists the action in timed steps from the first second to the last, what must stay the same and the still ending. The camera line names the opening view, the move and the final framing.
+- The code composes the prompt from the plan. A hand-edited prompt does not pass the handoff.
+- A camera move must prove what it brings into view. An orbit, reverse angle, rise or track needs reference views of a named subject. A pull back needs a drawn end frame. A pan or tilt needs an end frame, reference views, or a line telling the author what Flow will invent beyond the edge.
+- An orbit states its arc. Above 90 degrees it also needs a drawn end frame.
+- Before approval the author sees what stands behind every moving camera. The list of complex objects is printed again.
+- A high-risk shot carries its safeguards into the prompt. START.md in the ZIP lists them as checks for each returned take.
+- Episodes created earlier keep their gates and their shorter prompts.
+
 ## Element table for the plan
 
 - Before approval every shot shows what moves, which way, the risk and the safeguard. The same table appears beside the finished frame.

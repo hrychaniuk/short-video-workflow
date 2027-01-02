@@ -32,7 +32,7 @@ With the sketch the agent shows what each shot depicts, its angle, where moving 
 | Exact quantities, comparisons or internal structure | Remotion with a coded diagram or still illustration |
 | Captions, overlays, audio, editing and export | Remotion |
 
-Complex subjects keep their reference library of views and parts. Flow usually needs one complete starting image in context. Add an end image only for a precise final position. Physical motion of photographic parts belongs in Flow.
+Complex subjects keep their reference library of views and parts. Flow usually needs one complete starting image in context. Add an end image for a precise final position or a wide camera move. A camera move that brings something new into view needs proof: reference views of the subject, a drawn end image, or a line that tells you what Flow will invent beyond the frame edge. Each clip prompt lists the action in timed steps, what must stay the same and the final hold. Physical motion of photographic parts belongs in Flow.
 
 The mandatory draft marks placeholders for pending clips. The agent checks both the draft and the final before approval, repairs technical defects and reviews each changed export.
 

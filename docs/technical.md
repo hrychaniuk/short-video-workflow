@@ -21,7 +21,7 @@ Use Node.js 24 and npm. Run `npm ci` in the repository root, then `npm run typec
 
 Run `python3 short.py new ID "Brief"`. Add `--reference FILE` for the author's look. The image is copied to media/anchor.* and recorded as anchor in style.json. The descriptive style fields start empty and the chosen profile keeps only its caption typography, so --video-style cannot be combined with it. Without a reference the style profile applies and the first approved image sets the palette. Other optional arguments include --config PATH for a partial JSON override, --style, --video-style, --topic, --mode, --model, --genre and --duration. Root config.json is the baseline, episode values override it, then explicit flags win. Unknown configuration fields are errors. Use duration.default and duration.single_clip as planning targets. Only an explicit --duration imposes an exact total. Pick the matching typography preset for the output aspect before using captions. Coordinates scale proportionally within one aspect ratio.
 
-`python3 short.py config ID` shows the frozen values and sources. Schema 2 stores them in state.json beside recorded decisions. Only the CLI writes this file. Editing global config.json cannot change an existing episode. Pre-schema-2 episodes fail closed. New episodes record rules 2 in state.json. Sketches, view variety, places, requests, color checks and dated plan reviews apply only to them. Earlier schema 2 episodes have no rules field and keep their original gates and mode. Never add the field by hand. For such a schema 2 board missing shows or reason, next returns write_board with affected IDs and fields. Fill those fields and the medium answer in place. Backfilled shots require accept_board again. Story and unchanged image approvals remain valid. Keep all local episode assets and versions under episodes/ID/. Use a new ID for new work. Promote generic components only after reuse across two different episodes.
+`python3 short.py config ID` shows the frozen values and sources. Schema 2 stores them in state.json beside recorded decisions. Only the CLI writes this file. Editing global config.json cannot change an existing episode. Pre-schema-2 episodes fail closed. New episodes record the current rules number in state.json, and each gate applies only from the number that introduced it. Rules 2 added sketches, view variety, places, requests, color checks and dated plan reviews. Rules 3 added element tables. Rules 4 added camera proof and timed beats. Earlier schema 2 episodes have no rules field and keep their original gates and mode. Never add the field by hand. For such a schema 2 board missing shows or reason, next returns write_board with affected IDs and fields. Fill those fields and the medium answer in place. Backfilled shots require accept_board again. Story and unchanged image approvals remain valid. Keep all local episode assets and versions under episodes/ID/. Use a new ID for new work. Promote generic components only after reuse across two different episodes.
 
 ## Action contract
 
@@ -36,7 +36,7 @@ Commands below follow `python3 short.py`. Use the active episode ID, actual slot
 | write_style | Describe the anchor and the author's words in the image, day, night and video fields of style.json. A run of five words shared with a file in styles/ is refused unless it comes from idea.md. |
 | write_board | Plan in board.md, write the one ordered list in shots.json, and assess all questions in creative.json per [the review example](creative.json). Record plan, the digest named in why, and cites for every answer. |
 | make_sketch | Draw every sheet at its path in sheets with the listed shots and attach the anchor. Mark each panel as `{"s01":[x,y,width,height]}` in sheet pixels in sketches/panels.json, inside the panel border. Every shot of the video needs its own drawn panel, including graphics and replays. A missing or empty panel stops the sketch. `sketch ID` binds the sheets to the plan digest and cuts the panels out. A sheet drawn for another plan is refused, unless the author wants to keep an already approved sheet: `sketch ID --keep "Actual words"`. |
-| accept_board | `accept ID board --by user --words "Actual reply"` requires the recorded sketch and updates only pending shots. Show the files in sketches, then the Ukrainian tables, complex objects, simplifications and totals from status. Any plan change reopens both the sketch and this decision. The next JSON lists warning first for zero clips. Count each shot once by on_screen, including replays. Board validation precedes reference production. |
+| accept_board | `accept ID board --by user --words "Actual reply"` requires the recorded sketch and updates only pending shots. Show the files in sketches, then the Ukrainian tables, camera lines, complex objects, simplifications and totals from status. Any plan change reopens both the sketch and this decision. The next JSON lists warning first for zero clips. Count each shot once by on_screen, including replays. Board validation precedes reference production. |
 | make_reference | Complete refs.json, inspect actual evidence, then run `check ID`. This also checks media and layers. |
 | ask_reference | A real, specific object lacks a needed view. Ask the author for that one reference and add it to refs.json. |
 | accept_masters | The sheet is drawn. Show it and stop. Record `accept ID masters --by user --words "Actual reply"`. On a no draw a new sheet from the original references and point refs.json to it. |
@@ -49,7 +49,7 @@ Commands below follow `python3 short.py`. Use the active episode ID, actual slot
 | inspect_draft or inspect_final | Watch the exact export. Save a review under draft or final in review.json following [the inspection instructions](../workflow/video.md). |
 | fix_draft or fix_final | The agent repairs the source of blocked results and follows next through the affected stages. Count consecutive blocked versions separately for draft and final. After the original plus corrections.max_per_item repairs, next returns blocked with the latest review for the author. A passing review resets the streak. |
 | accept_draft | After a passing review record `accept ID draft --by user --words "Actual reply"` when approved. |
-| make_clip | For each pending original use `build ID s01`. Save the exact VIDEO body under prompts/ and its path in video_prompt. With agent image review inspect the sequence and add continuity to review.json. Run `review ID` and `pack ID`. The ZIP includes only outstanding original clip inputs. The external generator sees frames and motion prompts. Save returned clips as clips/s01-clip-v01.mp4. |
+| make_clip | For each pending original use `build ID s01`. Save the exact VIDEO body under prompts/ and its path in video_prompt. START.md in the ZIP lists the safeguards to check in each returned take. With agent image review inspect the sequence and add continuity to review.json. Run `review ID` and `pack ID`. The ZIP includes only outstanding original clip inputs. The external generator sees frames and motion prompts. Save returned clips as clips/s01-clip-v01.mp4. |
 | inspect_clip | Run `sheet ID s01-clip`. Inspect the file and the six samples. Record the same version fields and reviewer evidence in review.json clips[SLOT] for identity and motion. Reject failed preflight explicitly. |
 | render_final | `final ID` requires fresh approvals and all original clips. Placeholders are forbidden. |
 | accept_final or done | After a passing review record `accept ID final --by user --words "Actual reply"` when appropriate. At done deliver the verified file and `usage ID` summary. |
@@ -80,6 +80,37 @@ Use [a graphic](shot.json) or [an original clip](../tests/fixtures/clip.json) as
 Keep each block contiguous and inside duration.block. Each positive on_screen maps to a whole number of output frames. Captions are ordered local from/to seconds with Ukrainian text. Pillow wraps words using the frozen TTF, box_px and max_lines. Use [] for silence. Stills support zoom, push, pan or drift with optional amount and direction left or right. All shots support cut, fade or page-flip, and overlays with scene, props and optional from/to seconds.
 
 Only original clips use the generator model lengths and camera rules. Supply the full A-D map and destination. Omit end_image or set it false by default. Use true only for a precise endpoint. Omitted playback runs from trim to seconds. Explicit playback uses ordered objects like `{"from":0.5,"to":3.5,"rate":1,"reverse":false}`. The sum of source intervals divided by their rates must equal on_screen. Set reversible true on the original only after verifying that the action is reversible. Never reverse smoke, liquids or dust. Reuse an earlier original via source with its ID and the desired playback. The source supplies the frames and clip.
+
+### Camera proof and timed beats
+
+These fields apply to original clips in episodes with rules 4. A moving camera needs proof of what it brings into view. See the coverage table in [the motion rules](../workflow/motion.md). Without the proof next returns write_board with UNSEEN_VIEW.
+
+```json
+{
+  "uses": ["house"],
+  "views": {"house": {"complexity": "complex", "change": "viewpoint", "name": "...", "sides": "...", "why": "...",
+            "route": [{"view": "front", "surfaces": ["front"]}, {"view": "corner", "surfaces": ["front", "side"]},
+                      {"view": "side", "surfaces": ["side"]}]}},
+  "move": {"kind": "orbit", "direction": "left around the house", "target": "the side wall",
+           "coverage": "multi-view", "around": "house", "arc_deg": 30, "height": "at eye level",
+           "from": "a front view of the house", "ends_on": "the side wall filling the frame",
+           "basis": "The master sheet shows the front, the corner and the side."},
+  "beats": [{"from": 0, "to": 1, "text": "The camera leaves the front view"},
+            {"from": 1, "to": 5, "text": "The camera travels left and the side wall comes into view"},
+            {"from": 5, "to": 6, "text": "The camera settles on the side wall"}],
+  "keep": ["The house keeps the number and order of its windows"],
+  "hold": 1
+}
+```
+
+- move.coverage is visible-only (push), background (pan or tilt, with move.enters in Ukrainian), end-frame (pan, tilt or pull, with end_image true) or multi-view (any move, with move.around). Track, rise, orbit and reverse accept only multi-view.
+- move.around is a subject ID from uses. Its entry in views needs change viewpoint and a route of at least three views. The references stage then requires a reviewed master for every view of that route.
+- An orbit needs move.arc_deg from 1 to 360. An arc above 90 degrees and every reverse also need end_image true.
+- move.from and move.ends_on are required English text. move.height and move.passes are optional. The code builds camera from them, and the board shows the exact expected line when camera differs.
+- beats has at least two entries with from, to and English text. The first starts at 0, each starts where the previous one ended, and the last ends at seconds.
+- keep is a list of English sentences and is required when the shot's risk is high. hold is optional, above 0 and below seconds.
+- status prints one camera line per moving camera for the author. A background move is marked with a warning and the text of move.enters.
+- A change of beats, keep or hold needs a new board approval and a new clip, like any other motion field.
 
 ### View, destination and plan review
 

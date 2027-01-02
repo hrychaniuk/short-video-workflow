@@ -247,7 +247,10 @@ def by_slot(shots, key):
 
 def media_hash(folder, shot, state, cards, key):
     if key.endswith("-clip"):
-        return fingerprint({k: shot.get(k) for k in ("seconds", "move", "map", "end", "sound", "camera")},
+        motion = ("seconds", "move", "map", "end", "sound", "camera")
+        if settings.motion_detail(state):
+            motion += ("beats", "keep", "hold")
+        return fingerprint({k: shot.get(k) for k in motion},
                            read_json(folder, "style.json")["video"],
                            [state["approvals"][s]["sha256"] for s in slots(shot)])
     fields = ("frame", "light", "checks", "views", "uses", "topic", "no_subject")
@@ -768,13 +771,49 @@ MOVES_UK = {"locked": "нерухома", "push": "наїзд", "pull": "від�
             "zoom": "наближення", "drift": "повільний зсув"}
 
 
-def board_views(shots):
+PROOF_UK = {"visible-only": "усе вже є на стартовому кадрі",
+            "end-frame": "кінцеву точку намальовано окремим кадром"}
+
+
+def camera_proof(shot):
+    """Tell the author what stands behind the part of the scene that the camera brings into view."""
+    move = shot["move"]
+    text = MOVES_UK[move["kind"]]
+    if move["kind"] == "orbit":
+        text += f" на {move['arc_deg']:g}°"
+    proof = move["coverage"]
+    if proof == "multi-view":
+        plan = shot["views"][move["around"]]
+        note = f"еталонні види «{plan.get('name') or move['around']}»: " + ", ".join(
+            str(step.get("view")) for step in plan["route"])
+        if shot.get("end_image"):
+            note += " і кінцевий кадр"
+    elif proof == "background":
+        note = "⚠️ за краєм кадру Flow домалює сам: " + " ".join(move["enters"].split())
+    else:
+        note = PROOF_UK[proof]
+    return f"{text} · {note}"
+
+
+def clip_checklist(shot):
+    """What the author checks in each returned take: the safeguards approved with the plan."""
+    rows = [f"- Перевір у кліпі — {row['name']}: {row['safeguard']}"
+            for row in shot.get("elements", []) if row.get("safeguard")]
+    if shot.get("fallback"):
+        rows.append("- Запасний варіант — " + shot["fallback"])
+    return rows
+
+
+def board_views(shots, state=None):
     """Extra board details for the author, keyed by shot."""
     result = {}
+    proven = state is not None and settings.motion_detail(state)
     for shot in shots:
         seen = view(shot, shots)
         row = dict(view=f"{FRAMINGS_UK[seen['framing']]}, {ANGLES_UK[seen['angle']]}, {MOVES_UK[seen['move']]}")
         row.update({k: shot[k] for k in ("places", "simplified") if shot.get(k)})
+        if proven and shot["kind"] == "clip" and "source" not in shot and shot["move"]["kind"] != "locked":
+            row["camera"] = camera_proof(shot)
         if shot.get("elements"):
             row["table"] = elements.describe(shot)
         result[shot["id"]] = row
@@ -857,9 +896,11 @@ def next_action(root, folder, state, shots):
     if pending:
         summary = board_summary(shots, state["config"])
         if strict:
-            extra = board_views(shots)
+            extra = board_views(shots, state)
             summary["sketches"] = [row["path"] for row in state["sketch"]["sheets"]]
             summary["rows"] = [dict(row, **extra[row["id"]]) for row in summary["rows"]]
+        if settings.element_tables(state):
+            summary["subjects"] = elements.subjects(shots)
         task = action("board", "accept_board", "Review " + ", ".join(pending), ["board"],
                       pending[0], len(hashes)-len(pending), len(hashes))
         return {**summary, **task}
@@ -972,6 +1013,7 @@ def status(task):
             lines.append("| " + " | ".join(cells) + " |")
         lines.extend(f"⚠️ {row['id']} спрощено · {row['simplified']['removed']} · {row['simplified']['why']}"
                      for row in task["rows"] if row.get("simplified"))
+        lines.extend(f"Камера {row['id']} · {row['camera']}" for row in task["rows"] if row.get("camera"))
         for row in task["rows"]:
             if row.get("table"):
                 lines.extend(elements.lines(row["id"], row["table"]))

@@ -214,14 +214,39 @@ def check_shot(shot, state, previous, originals, face, folder=None):
     require(type(end_image) is bool and (not end_image or state["end_frame"]),
             "Unsupported end frame")
     require(qa.detail(shot["end"]), "Missing destination")
-    require(shot["camera"] == qa.camera(shot), "Inconsistent camera direction")
+    expected = qa.camera(shot, settings.motion_detail(state))
+    require(shot["camera"] == expected, f"Inconsistent camera direction. Set camera to: {expected}")
     groups = shot["map"]
     require(set(groups) == set("ABCD") and all(isinstance(x, str) for x in groups.values()),
             "Expected strings for groups A-D")
     require(any(groups[k].strip() for k in "BCD"), "Missing action")
     if groups["D"].strip() and end_image:
         require(qa.detail(shot.get("transient_plan")), "Explain transient handling at the end")
+    if settings.motion_detail(state):
+        check_timing(shot)
     return length
+
+
+def check_timing(shot):
+    """The generator gets the order of the action in seconds, what must stay the same and the final hold."""
+    beats = shot.get("beats")
+    require(isinstance(beats, list) and len(beats) >= 2 and all(isinstance(beat, dict) for beat in beats),
+            "Add beats: at least two timed steps of the action, in seconds of the generated clip")
+    cursor = Fraction(0)
+    for beat in beats:
+        require(settings.number(beat.get("from")) and settings.number(beat.get("to")),
+                "Each beat needs from and to in seconds")
+        start, stop = time(beat["from"]), time(beat["to"])
+        require(start == cursor and start < stop, "Beats start at 0 and follow each other without gaps")
+        require(qa.english(beat.get("text")), "Each beat needs English text: which thing does what in that interval")
+        cursor = stop
+    require(cursor == time(shot["seconds"]), f"Beats must end at {shot['seconds']} s, the length of the clip")
+    keep = shot.get("keep", [])
+    require(isinstance(keep, list) and all(qa.english(line) for line in keep),
+            "keep is a list of English sentences about what stays the same")
+    hold = shot.get("hold")
+    require(hold is None or (settings.number(hold) and 0 < hold < shot["seconds"]),
+            "hold is the number of still seconds at the end of the clip")
 
 
 def validate(shots, state, folder=None):
@@ -255,6 +280,9 @@ def validate(shots, state, folder=None):
                 elements.check(shot, settings.element_tables(state))
             if settings.element_tables(state):
                 elements.check_subjects(shot)
+            if settings.motion_detail(state) and shot["kind"] == "clip" and "source" not in shot:
+                require(elements.risk(shot) != "high" or shot.get("keep"),
+                        "High risk: carry each safeguard into keep, in English, so that the generator receives it")
             block = shot["block"]
             require(block not in blocks or previous["block"] == block, "Block must be contiguous")
             blocks[block] = blocks.get(block, 0) + count

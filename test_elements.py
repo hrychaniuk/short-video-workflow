@@ -24,6 +24,7 @@ class Elements(unittest.TestCase):
         self.state = settings.episode(self.folder)
         shot = short.load(short.ROOT / "tests/fixtures/clip.json")
         shot.update(captions=[], risk="high", fallback="Колесо вже крутиться, рухається лише пара.",
+                    keep=["The wheel keeps the same number of blades"],
                     checks={"One wheel?": "critical"}, places=[dict(item="Wheel", to="center")])
         del shot["no_places"]
         shot["map"] = dict(A="Casing.", B="The wheel spins up clockwise about the shaft.", C="",
@@ -63,14 +64,18 @@ class Elements(unittest.TestCase):
         self.refuse("camera in one element", elements=[r for r in self.shot["elements"] if r["group"] != "camera"])
         self.refuse("needs a safeguard", elements=self.rows("Колесо з лопатями", safeguard=None))
         self.refuse("Ukrainian fallback", fallback=None)
+        self.refuse("carry each safeguard into keep", keep=[])
         self.refuse("risk is high", risk="low")
         self.refuse("group A is static", elements=self.rows("Колесо з лопатями", type="static"))
         self.refuse("expected type", elements=self.rows("Пара", type="other"))
 
     def test_camera_that_opens_a_new_side_is_high_risk(self):
-        move = dict(kind="track", direction="rightward", target="the coupling", basis="Side master", coverage="multi-view")
-        shot = dict(self.shot, move=move)
-        shot["camera"] = qa.camera(shot)
+        move = dict(kind="track", direction="rightward", target="the coupling", basis="Side master", coverage="multi-view",
+                    around="wheel", ends_on="the coupling at the right edge", **{"from": "a side view of the wheel"})
+        route = [dict(view=name, surfaces=["side"]) for name in ("left", "middle", "right")]
+        shot = dict(self.shot, move=move, uses=["wheel"], views=dict(wheel=dict(
+            complexity="simple", change="viewpoint", route=route)))
+        shot["camera"] = qa.camera(shot, True)
         camera = dict(name="Камера", group="camera", type="camera_move", direction="вправо", quote="rightward")
         shot["elements"] = [*self.shot["elements"][:3], camera]
         with self.assertRaisesRegex(ValueError, "type reveal"):

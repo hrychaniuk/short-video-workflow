@@ -141,16 +141,41 @@ def context(folder, state, step=None):
     print("Write to", output, "and run next again.")
 
 
-def motion_lines(shot, style):
+def sentence(text):
+    text = text.strip()
+    return text if text.endswith((".", "!", "?")) else text + "."
+
+
+def motion_lines(shot, style, state=None):
+    """The exact generator prompt. Older episodes keep the short form their prompts were saved in."""
     groups = shot["map"]
-    lines = [style["video"], "CAMERA: " + shot["camera"]]
+    detailed = state is not None and settings.motion_detail(state)
+    locked = shot.get("move", {}).get("kind") == "locked"
+    camera = shot["camera"]
+    if detailed and locked:
+        camera += " The framing and focal length stay fixed for the whole shot."
+    lines = [style["video"], "CAMERA: " + camera]
     for key, label in zip("BCD", ("MOTION", "CHANGING", "NEW")):
         if groups[key].strip():
             lines.append(f"{label}: {groups[key]}")
-    lines.append("END: " + shot["end"])
+    if not detailed:
+        lines.append("END: " + shot["end"])
+        if shot.get("sound"):
+            lines.append("SOUND: " + shot["sound"] + ", ambient only.")
+        lines.append("Preserve physical continuity as the framing changes.")
+        return lines
+    lines.append("TIMING: " + " ".join(
+        f"{beat['from']:g} to {beat['to']:g} s: {sentence(beat['text'])}" for beat in shot["beats"]))
+    lines.append("KEEP: " + " ".join([*map(sentence, shot.get("keep", [])),
+                                      "Everything not named here stays in place and keeps its shape."]))
+    end = "END: " + sentence(shot["end"])
+    if shot.get("hold"):
+        end += f" The camera and everything that moved then hold still for the last {shot['hold']:g} s."
+    lines.append(end)
     if shot.get("sound"):
-        lines.append("SOUND: " + shot["sound"] + ", ambient only.")
-    lines.append("Preserve physical continuity as the framing changes.")
+        lines.append("SOUND: " + qa.clause(shot["sound"]) + ", ambient only.")
+    if not locked:
+        lines.append("Preserve physical continuity as the framing changes.")
     return lines
 
 
@@ -166,7 +191,7 @@ def build(shot, style, state, draft=False, folder=None):
             require(shot in shots, "Shot differs from board")
             verify_frame(folder, shot, shot["id"]+"-start", state, cards)
         return start
-    lines = motion_lines(shot, style)
+    lines = motion_lines(shot, style, state)
     header = f"{state['model']} · {ratio} · {shot['seconds']} s"
     if shot["trim"]:
         header += f" · trim start {shot['trim']} s"
@@ -219,6 +244,9 @@ def collect(folder, shots, state):
     files = []
     guide = [f"# {folder.name} · {settings.ratio(state['config'])}", state["model"],
              "Load the indicated frames and paste the English motion prompt."]
+    detailed = settings.motion_detail(state)
+    if detailed:
+        guide.append("If the generator refuses a clip because of its audio, delete the SOUND line and generate again.")
     for shot in shots:
         name = shot["id"]
         if not pipeline.clip_slots([shot]):
@@ -233,9 +261,11 @@ def collect(folder, shots, state):
             files.append((image, filename))
             guide.append(f"- {key.split('-')[-1].title()} — {filename}")
         prompt = asset(folder, shot.get("video_prompt"), "prompts", (".txt",))
-        qa.compare_prompt(shot, read(prompt), "\n".join(motion_lines(shot, style)))
+        qa.compare_prompt(shot, read(prompt), "\n".join(motion_lines(shot, style, state)))
         files.append((prompt, name + "-motion.txt"))
         guide.append(f"- Motion — {name}-motion.txt")
+        if detailed:
+            guide.extend(pipeline.clip_checklist(shot))
     require(files, "No outstanding clips to package")
     return files, guide
 

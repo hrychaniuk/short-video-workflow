@@ -14,25 +14,35 @@ If captions are absent by design, state that observation. Any failure or uncerta
 
 ## External clip prompts
 
-After draft acceptance, give one settings line, with “trim start” where the storyboard has it, and one filled template in a code block for each missing original clip. Describe what the images really show. For a shot that continues another one, first ask me for the last frame of the finished clip.
+After draft acceptance, give one settings line, with “trim start” where the storyboard has it, and the VIDEO section of build in a code block for each missing original clip. The code composes every line from shots.json. To improve a prompt, improve the plan fields and run build again. Never edit the text by hand. Describe what the images really show. For a shot that continues another one, first ask me for the last frame of the finished clip.
 
-Template. Replace the angle brackets and drop a line that has nothing to say:
+What each line is made of. A line with nothing to say is dropped:
 
 <video from the selected style snapshot>
-CAMERA: <locked, or opening view, direction of travel, landmark passed and final framing>.
+CAMERA: <locked, or move.from, the move with its direction and target, the arc and height where given, and move.ends_on>.
 MOTION: <group B: what moves, what drives it, which way, how far, in what order>.
 CHANGING: <group C, each thing by name: how its surface or shape keeps changing, from the first second to the last>.
 NEW: <group D, each thing by name: how it looks, where it starts, which way it goes, where it ends, and that new ones keep coming until the last frame. Then anything that appears later, and when>.
-END: <precise destination, matching the end image when supplied>.
+TIMING: <beats: the same action in order, with the seconds of the generated clip, from 0 to its last second>.
+KEEP: <keep: what stays the same while things move>. Everything not named stays in place.
+END: <precise destination, matching the end image when supplied>, then the hold.
 SOUND: <one or two quiet sounds that fit the scene>, ambient only.
 Preserve physical continuity as the framing changes.
 
-- For a paired shot, inspect both actual files. Describe how the camera and subject travel between them. State what is revealed and what naturally leaves the view. Start the action promptly and finish at the planned destination. Remove generic freeze instructions that conflict with the move.
-- For a single, specify a visible endpoint in the prompt. When splitting a difficult move, write one prompt per segment. For a shared image, tell the creator to load the same file as the end of one clip and the start of the next. Check the rendered join for pauses or drift.
-- Every thing from groups B, C and D is named here. Compare the prompt with the motion map before you send it.
+- beats has at least two steps that cover the clip without gaps, each with from, to and text. The text names a thing from the map and says what it does in that interval and how far it gets: the start of the action, its peak, the arrival. Begin the action in the first beat. Match a beat to the caption that names its moment. Give an interval and an endpoint instead of words like fast or slowly.
+- keep lists what must stay true, stated as what happens: the number of blades, parts that turn as one rigid body, a surface that stays dry. Carry every safeguard of the element table here in English. A high-risk shot cannot pass without it.
+- hold is the number of still seconds at the end, usually 0.5 to 1. Set it when the cut needs a readable final picture. New things of group D may keep coming during the hold.
+- move.from is the opening view as the start image shows it. move.ends_on is the final framing: what fills the frame and where it sits. Add move.height for an orbit or a track and move.passes for a landmark on the way. The camera line always comes first.
+- For a paired shot, inspect both actual files. Describe how the camera and subject travel between them. State what is revealed and what naturally leaves the view. Start the action promptly and finish at the planned destination.
+- For a single, specify a visible endpoint. When splitting a difficult move, write one shot per segment. For a shared image, tell the creator to load the same file as the end of one clip and the start of the next. Check the rendered join for pauses or drift.
+- Every thing from groups B, C and D is named in the map and again in a beat. Compare the prompt with the motion map before you send it.
 - Do not describe the look of what is already in the image, and do not list group A. Name a still thing only if a draft shows it moving by mistake.
-- Say what happens, not what must not happen. Give seconds only when timing matters.
-- Be as short as the shot allows, usually 50 to 140 words.
+- Say what happens, not what must not happen. Seconds belong in beats and hold only.
+- Every line states a fact the generator needs: who moves, which way, how far, when and where it stops. Cut adjectives and repeated words, keep facts. Length follows the shot, from about 70 words for one simple action to about 180 for three beats.
+- If the generator refuses a clip because of its audio, send the same prompt without the SOUND line.
+- Advice on prompt length for the current generator is contradictory and untested here. After every returned clip add a row to attempts.md with the prompt version and what happened, so the template changes on evidence.
+
+Episodes created before timed beats keep the shorter template, and build prints it for them.
 
 ## Handoff
 
